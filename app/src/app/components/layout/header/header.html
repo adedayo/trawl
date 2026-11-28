@@ -164,6 +164,7 @@
   <!-- Update available notice (shown only when a newer stable release is published) -->
   @if (visibleUpdate(); as upd) {
     <div data-testid="update-available-banner" role="status" aria-live="polite"
+      style="--wails-draggable:no-drag"
       [class]="theme() === 'dark' ? 'border-t border-cyan-900/70 bg-cyan-950/50' : 'border-t border-cyan-200 bg-cyan-50/90'">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 flex-wrap">
         <div class="flex items-center gap-2 min-w-0">
@@ -175,12 +176,17 @@
             }
           </span>
         </div>
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <button type="button" (click)="toggleUpdateInstructions()" data-testid="toggle-update-instructions"
+            [attr.aria-expanded]="showUpdateInstructions()"
+            [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-bold transition' : 'px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold transition'">
+            {{ showUpdateInstructions() ? 'Hide update instructions' : 'How to update' }}
+          </button>
           @if (upd.releaseUrl) {
-            <a [href]="upd.releaseUrl" target="_blank" rel="noopener"
-              [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-bold transition' : 'px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold transition'">
-              View release &amp; update
-            </a>
+            <button type="button" (click)="openReleasePage(upd.releaseUrl)" data-testid="open-release-notes"
+              [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-cyan-800 text-cyan-200 text-[11px] font-semibold transition' : 'px-2.5 py-1 rounded-md bg-white hover:bg-cyan-100 border border-cyan-300 text-cyan-900 text-[11px] font-semibold transition'">
+              Open release notes
+            </button>
           }
           <button type="button" (click)="dismissUpdate()" aria-label="Dismiss update notice"
             [class]="theme() === 'dark' ? 'text-cyan-400/70 hover:text-cyan-200 transition text-sm leading-none px-1' : 'text-cyan-700/70 hover:text-cyan-950 transition text-sm leading-none px-1'">
@@ -188,6 +194,70 @@
           </button>
         </div>
       </div>
+
+      @if (showUpdateInstructions()) {
+        @let instr = updateInstructions();
+        <div data-testid="update-instructions-panel"
+          [class]="theme() === 'dark' ? 'border-t border-cyan-900/60 bg-slate-950/75' : 'border-t border-cyan-200 bg-white/95'">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <button type="button" (click)="updatePlatform.set('macos')"
+                  [class]="updatePlatform() === 'macos'
+                    ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-950 border border-cyan-600 text-cyan-200 font-semibold' : 'px-2.5 py-1 rounded-md bg-cyan-50 border border-cyan-500 text-cyan-900 font-semibold')
+                    : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900')">
+                  macOS (Homebrew)
+                </button>
+                <button type="button" (click)="updatePlatform.set('linux')"
+                  [class]="updatePlatform() === 'linux'
+                    ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-950 border border-cyan-600 text-cyan-200 font-semibold' : 'px-2.5 py-1 rounded-md bg-cyan-50 border border-cyan-500 text-cyan-900 font-semibold')
+                    : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900')">
+                  Linux
+                </button>
+                <button type="button" (click)="updatePlatform.set('windows')"
+                  [class]="updatePlatform() === 'windows'
+                    ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-950 border border-cyan-600 text-cyan-200 font-semibold' : 'px-2.5 py-1 rounded-md bg-cyan-50 border border-cyan-500 text-cyan-900 font-semibold')
+                    : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900')">
+                  Windows
+                </button>
+                <button type="button" (click)="updatePlatform.set('server')"
+                  [class]="updatePlatform() === 'server'
+                    ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-950 border border-cyan-600 text-cyan-200 font-semibold' : 'px-2.5 py-1 rounded-md bg-cyan-50 border border-cyan-500 text-cyan-900 font-semibold')
+                    : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900')">
+                  Server &amp; Docker
+                </button>
+              </div>
+              @if (upd.releaseUrl) {
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span [class]="theme() === 'dark' ? 'font-mono text-slate-400 truncate max-w-[320px]' : 'font-mono text-slate-500 truncate max-w-[320px]'">{{ upd.releaseUrl }}</span>
+                  <button type="button" (click)="copyUpdateSnippet(upd.releaseUrl, 'url')"
+                    [class]="theme() === 'dark' ? 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium transition' : 'px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-medium transition'">
+                    {{ copiedUpdateText() === 'url' ? 'Copied URL' : 'Copy URL' }}
+                  </button>
+                </div>
+              }
+            </div>
+
+            <div class="relative rounded-lg bg-slate-950 border border-slate-800 p-3 pr-20 overflow-x-auto">
+              <pre class="m-0 font-mono text-xs text-slate-100 leading-relaxed">{{ instr.command }}</pre>
+              <button type="button" (click)="copyUpdateSnippet(instr.command, 'cmd')" data-testid="copy-update-cmd"
+                class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-cyan-300 transition">
+                {{ copiedUpdateText() === 'cmd' ? 'Copied!' : 'Copy' }}
+              </button>
+            </div>
+
+            <p [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-600'">
+              {{ instr.note }}
+            </p>
+
+            @if (updateOpenError()) {
+              <p [class]="theme() === 'dark' ? 'text-[11px] text-amber-300' : 'text-[11px] text-amber-800'">
+                {{ updateOpenError() }}
+              </p>
+            }
+          </div>
+        </div>
+      }
     </div>
   }
 
@@ -201,7 +271,7 @@
     operator needs to see which target is in flight and which ones failed.
   -->
   @if (scanStatusMessage()) {
-    <div role="status" aria-live="polite"
+    <div role="status" aria-live="polite" style="--wails-draggable:no-drag"
       [class]="scanStatusTone() === 'error'
         ? (theme() === 'dark' ? 'border-t border-rose-900 bg-rose-950/60' : 'border-t border-rose-200 bg-rose-50')
         : scanStatusTone() === 'warning'

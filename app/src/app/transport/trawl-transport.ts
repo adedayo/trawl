@@ -217,6 +217,12 @@ export interface TrawlTransport {
   getVersion(): Promise<BuildInfo | null>;
   checkForUpdate(): Promise<UpdateStatusUI | null>;
 
+  /**
+   * Opens an external URL in the user's system browser (using Wails
+   * Browser.OpenURL on desktop so WKWebView does not swallow target="_blank").
+   */
+  openExternalUrl?(url: string): Promise<void>;
+
   // Scan profiles (Change 027)
   getProfiles(): Promise<ScanProfileUI[]>;
   getProfile(id: string): Promise<ScanProfileUI | null>;

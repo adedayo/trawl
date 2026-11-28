@@ -1,7 +1,17 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { WailsIpcService } from '../../../wails-ipc.service';
 import { ThemeService } from '../../../theme.service';
+
+export type UpdatePlatform = 'macos' | 'linux' | 'windows' | 'server';
+
+function detectUpdatePlatform(): UpdatePlatform {
+  if (typeof navigator === 'undefined') return 'macos';
+  const ua = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`.toLowerCase();
+  if (ua.includes('win')) return 'windows';
+  if (ua.includes('linux')) return 'linux';
+  return 'macos';
+}
 
 @Component({
   selector: 'app-header',
@@ -36,6 +46,44 @@ export class HeaderComponent {
    */
   engineVersion = this.wailsIpc.engineVersion;
   visibleUpdate = this.wailsIpc.visibleUpdate;
+
+  /** Controls the inline upgrade-instructions drawer inside the update banner. */
+  showUpdateInstructions = signal(false);
+  updatePlatform = signal<UpdatePlatform>(detectUpdatePlatform());
+  copiedUpdateText = signal<'cmd' | 'url' | null>(null);
+  updateOpenError = signal('');
+
+  readonly updateInstructions = computed(() => {
+    const upd = this.visibleUpdate();
+    const tag = upd?.latestVersion || 'latest';
+    const ver = tag.replace(/^v/, '');
+    switch (this.updatePlatform()) {
+      case 'macos':
+        return {
+          title: 'macOS (Homebrew Cask)',
+          command: 'brew upgrade --cask adedayo/tap/trawl',
+          note: 'Quit and relaunch Trawl after upgrading. If you installed from a .dmg instead of Homebrew, download the new universal .dmg from the release page.'
+        };
+      case 'linux':
+        return {
+          title: 'Linux (.deb, .rpm, or AppImage)',
+          command: `# Debian / Ubuntu\nsudo apt install ./trawl_${ver}_amd64.deb\n\n# Fedora / RHEL\nsudo dnf install ./trawl-${ver}.x86_64.rpm`,
+          note: 'Download the matching .deb, .rpm, or .AppImage package for your architecture from the GitHub release page.'
+        };
+      case 'windows':
+        return {
+          title: 'Windows Installer',
+          command: `# Download and run from GitHub Releases:\nTrawl-windows-amd64-installer.exe`,
+          note: 'Run the new installer (amd64 or arm64) from the GitHub release page to upgrade in place.'
+        };
+      case 'server':
+        return {
+          title: 'Server, CLI & Docker Compose',
+          command: `# Homebrew CLI / server\nbrew upgrade adedayo/tap/trawl-cli && brew services restart trawl-cli\n\n# Docker Compose\nTRAWL_VERSION=${tag} docker compose pull && TRAWL_VERSION=${tag} docker compose up -d`,
+          note: 'Or rebuild the CLI from source with: go install github.com/adedayo/trawl/cmd/trawl@latest'
+        };
+    }
+  });
 
   scanStatusMessage = this.wailsIpc.scanStatusMessage;
   scanStatusTone = this.wailsIpc.scanStatusTone;
@@ -137,7 +185,41 @@ export class HeaderComponent {
   }
 
   dismissUpdate() {
+    this.showUpdateInstructions.set(false);
     this.wailsIpc.dismissUpdateNotice();
+  }
+
+  toggleUpdateInstructions() {
+    this.updateOpenError.set('');
+    this.showUpdateInstructions.update(v => !v);
+  }
+
+  async openReleasePage(url: string) {
+    if (!url) return;
+    this.updateOpenError.set('');
+    try {
+      await this.wailsIpc.openExternalUrl(url);
+    } catch {
+      this.updateOpenError.set('Could not launch the system browser automatically. Copy the release URL or upgrade command below.');
+      this.showUpdateInstructions.set(true);
+    }
+  }
+
+  async copyUpdateSnippet(text: string, kind: 'cmd' | 'url') {
+    if (!text || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedUpdateText.set(kind);
+      setTimeout(() => {
+        if (this.copiedUpdateText() === kind) {
+          this.copiedUpdateText.set(null);
+        }
+      }, 2000);
+    } catch {
+      // Clipboard unavailable in restricted environments.
+    }
   }
 
   onProfileSelected(profileId: string) {

@@ -308,6 +308,22 @@ export class WailsIpcService {
   }
 
   /**
+   * Opens an external URL in the user's system browser. Uses Wails
+   * Browser.OpenURL in the desktop shell so WKWebView does not silently
+   * swallow target="_blank" anchor clicks.
+   */
+  public async openExternalUrl(url: string): Promise<void> {
+    if (!url) return;
+    if (this.transport.openExternalUrl) {
+      await this.transport.openExternalUrl(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  /**
    * When the view last received data it trusts.
    *
    * A dashboard that silently stops updating is worse than one that never

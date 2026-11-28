@@ -90,6 +90,13 @@ export class HttpTransport implements TrawlTransport {
     return this.get<UpdateStatusUI | null>('/api/v1/update', null);
   }
 
+  async openExternalUrl(url: string): Promise<void> {
+    if (!url || typeof window === 'undefined' || typeof window.open !== 'function') {
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
   getProfiles(): Promise<ScanProfileUI[]> {
     return this.get<ScanProfileUI[]>('/api/v1/profiles', []);
   }

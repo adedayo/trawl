@@ -409,8 +409,32 @@ describe('Header', () => {
       const banner = el.querySelector('[data-testid="update-available-banner"]');
       expect(banner?.textContent).toContain('Trawl v0.4.2 is available');
       expect(banner?.textContent).toContain('v0.4.1');
-      const link = banner?.querySelector('a') as HTMLAnchorElement | null;
-      expect(link?.getAttribute('href')).toBe('https://github.com/adedayo/trawl/releases/tag/v0.4.2');
+
+      // Clicking "How to update" reveals inline upgrade instructions including brew upgrade.
+      const toggleBtn = banner?.querySelector('[data-testid="toggle-update-instructions"]') as HTMLButtonElement | null;
+      expect(toggleBtn).toBeTruthy();
+      toggleBtn!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      component.updatePlatform.set('macos');
+      fixture.detectChanges();
+      const panel = el.querySelector('[data-testid="update-instructions-panel"]');
+      expect(panel?.textContent).toContain('brew upgrade --cask adedayo/tap/trawl');
+      expect(panel?.textContent).toContain('https://github.com/adedayo/trawl/releases/tag/v0.4.2');
+
+      // Switching to Server & Docker shows the exact tagged version.
+      component.updatePlatform.set('server');
+      fixture.detectChanges();
+      expect(panel?.textContent).toContain('brew upgrade adedayo/tap/trawl-cli');
+      expect(panel?.textContent).toContain('TRAWL_VERSION=v0.4.2');
+
+      // Clicking "Open release notes" opens through Wails/browser bridge instead of a raw target=_blank link.
+      const openSpy = vi.spyOn(ipc, 'openExternalUrl').mockResolvedValue();
+      const openBtn = banner?.querySelector('[data-testid="open-release-notes"]') as HTMLButtonElement | null;
+      expect(openBtn).toBeTruthy();
+      openBtn!.click();
+      expect(openSpy).toHaveBeenCalledWith('https://github.com/adedayo/trawl/releases/tag/v0.4.2');
 
       component.dismissUpdate();
       fixture.detectChanges();

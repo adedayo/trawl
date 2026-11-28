@@ -1,4 +1,4 @@
-import { Call, Events } from '@wailsio/runtime';
+import { Browser, Call, Events } from '@wailsio/runtime';
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingFilter, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from '../models/types';
 import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI, UpdateStatusUI } from './trawl-transport';
 
@@ -7,12 +7,14 @@ declare const window: any;
 export interface WailsRuntimeBridge {
   callByName(methodName: string, ...args: any[]): Promise<any>;
   onEvent(event: string, callback: (ev: { name?: string; data?: any }) => void): () => void;
+  openURL?: (url: string) => Promise<void>;
 }
 
 const defaultBridge: WailsRuntimeBridge = {
   callByName: (methodName: string, ...args: any[]) => Call.ByName(methodName, ...args),
   onEvent: (event: string, callback: (ev: { name?: string; data?: any }) => void) =>
-    Events.On(event, callback as any)
+    Events.On(event, callback as any),
+  openURL: (url: string) => Browser.OpenURL(url)
 };
 
 /**
@@ -88,6 +90,17 @@ export class WailsTransport implements TrawlTransport {
 
   checkForUpdate(): Promise<UpdateStatusUI | null> {
     return this.call<UpdateStatusUI | null>('CheckForUpdate', null);
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    if (!url) return;
+    if (this.bridge.openURL) {
+      await this.bridge.openURL(url);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   }
 
   getProfiles(): Promise<ScanProfileUI[]> {
