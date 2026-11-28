@@ -366,6 +366,37 @@ describe('ExecutiveComponent', () => {
     expect(openSpy).toHaveBeenCalledWith(encodeFindingKey('finding', 'scan:kev-1'));
   });
 
+  it('passes all affected domains when clicking Review assets on inconclusive checks', async () => {
+    ipc.assessments.set([
+      assessment({
+        assetId: 'glg.com',
+        domain: 'glg.com',
+        outcome: 'partial',
+        coverage: { total: 18, ok: 5, notFound: 9, checkFailed: 3, notChecked: 1 }
+      } as unknown as Partial<DomainAssessment>),
+      assessment({
+        assetId: 'glgroup.com',
+        domain: 'glgroup.com',
+        outcome: 'partial',
+        coverage: { total: 18, ok: 6, notFound: 9, checkFailed: 3, notChecked: 0 }
+      } as unknown as Partial<DomainAssessment>)
+    ]);
+    const focusSpy = vi.spyOn(ipc, 'openAssetsWithFocus');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const action = fixture.componentInstance.primaryAction();
+    expect(action?.id).toBe('coverage-gaps');
+    expect(action?.chips.filter(c => c.label === 'DOMAIN').map(c => c.value)).toEqual(['glg.com', 'glgroup.com']);
+
+    fixture.componentInstance.runAction(action!.target);
+    expect(focusSpy).toHaveBeenCalledWith({
+      assetIds: ['glg.com', 'glgroup.com'],
+      domain: undefined,
+      showGapsOnly: true
+    });
+  });
+
   describe('candidate separation and boundary', () => {
     it('excludes candidates from confirmed exposure counts and labels them separately without asserting vulnerability', async () => {
       ipc.assessments.set([

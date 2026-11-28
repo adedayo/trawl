@@ -88,5 +88,63 @@ describe('Assets', () => {
     expect(panel2).toContain('Probed 4 service(s); none responded');
     expect(panel2).toContain('not evidence of zero software vulnerabilities');
     expect(buttons[1].getAttribute('title')).toContain('none responded');
+    expect(buttons[1].textContent).toContain('no open ports');
+  });
+
+  it('filters to focused assets and auto-expands inconclusive checks when opened from Executive', async () => {
+    ipc.assets.set([
+      { id: 'glg.com', value: 'glg.com', type: 'domain', source: 'manual', status: 'active', firstSeen: '2026-11-28', lastSeen: '2026-11-28' },
+      { id: 'glgroup.com', value: 'glgroup.com', type: 'domain', source: 'manual', status: 'active', firstSeen: '2026-11-28', lastSeen: '2026-11-28' },
+      { id: 'www.glg.com', value: 'www.glg.com', type: 'subdomain', source: 'subfinder', status: 'active', firstSeen: '2026-11-28', lastSeen: '2026-11-28' }
+    ]);
+    ipc.assessments.set([
+      {
+        assetId: 'glg.com',
+        domain: 'glg.com',
+        outcome: 'partial',
+        error: 'DNS query timed out',
+        coverage: { total: 18, ok: 6, notFound: 8, assessedOnly: 0, checkFailed: 3, notChecked: 1 },
+        coverageFraction: 14 / 18,
+        controls: [
+          {
+            control: 'email-auth',
+            posture: 'unknown',
+            coverage: { total: 2, ok: 1, notFound: 0, assessedOnly: 0, checkFailed: 1, notChecked: 0 },
+            checks: [
+              { checkId: 'dkim-selectors', state: 'check_failed', reason: 'timeout querying authoritative NS' },
+              { checkId: 'spf-record', state: 'ok' }
+            ],
+            signals: []
+          }
+        ],
+        scenarios: [],
+        unmapped: [],
+        attribution: [],
+        attributionProvenance: [],
+        registryVersion: '1',
+        libraryVersion: '1.8.0'
+      }
+    ]);
+
+    ipc.openAssetsWithFocus({ assetIds: ['glg.com'], showGapsOnly: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(component.filteredAssets().map((a: any) => a.id)).toEqual(['glg.com']);
+    expect(root.querySelector('[data-testid="asset-focus-banner"]')?.textContent).toContain('glg.com');
+
+    const checksPanel = root.querySelector('[data-testid="asset-checks-panel"]')?.textContent ?? '';
+    expect(checksPanel).toContain('dkim-selectors');
+    expect(checksPanel).toContain('timeout querying authoritative NS');
+    expect(checksPanel).toContain('Could not tell');
+
+    // Clearing focus restores the full asset inventory.
+    const clearBtn = root.querySelector('[data-testid="clear-asset-focus-btn"]') as HTMLButtonElement;
+    clearBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.filteredAssets()).toHaveLength(3);
   });
 });

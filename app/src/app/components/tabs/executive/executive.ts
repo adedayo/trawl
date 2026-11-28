@@ -205,6 +205,7 @@ export class ExecutiveComponent {
           statusLabel = 'Assessed';
         }
         return {
+          assetId: a.assetId,
           domain: a.domain,
           total,
           ok,
@@ -353,8 +354,8 @@ export class ExecutiveComponent {
     }
   }
 
-  goToAssets(): void {
-    this.wailsIpc.activeTab.set('assets');
+  goToAssets(focus?: { assetIds?: string[]; domain?: string; showGapsOnly?: boolean }): void {
+    this.wailsIpc.openAssetsWithFocus(focus ?? null);
   }
 
   goToEmail(): void {
@@ -386,7 +387,15 @@ export class ExecutiveComponent {
         this.goToSecrets();
         break;
       case 'assets':
-        this.goToAssets();
+        this.goToAssets(
+          target.assetIds?.length || target.focusDomain || target.showGapsOnly
+            ? {
+                assetIds: target.assetIds,
+                domain: target.focusDomain,
+                showGapsOnly: target.showGapsOnly
+              }
+            : undefined
+        );
         break;
       case 'scope':
         this.goToScope();

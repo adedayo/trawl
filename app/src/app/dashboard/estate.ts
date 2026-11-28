@@ -452,7 +452,7 @@ export type ExecutiveActionTarget =
   | { kind: 'findings' }
   | { kind: 'regressions' }
   | { kind: 'secrets' }
-  | { kind: 'assets' }
+  | { kind: 'assets'; assetIds?: string[]; focusDomain?: string; showGapsOnly?: boolean }
   | { kind: 'scope' }
   | { kind: 'feeds' };
 
@@ -627,6 +627,25 @@ export function executiveActionQueue(inputs: ExecutiveActionInputs): ExecutiveAc
   }
 
   // 5. Coverage below floor or inconclusive / failed checks.
+  const gapAssessments = inputs.assessments
+    .filter(
+      a =>
+        (a.coverage?.checkFailed ?? 0) > 0 ||
+        (a.coverage?.notChecked ?? 0) > 0 ||
+        (a.outcome && a.outcome !== 'completed')
+    )
+    .slice()
+    .sort((a, b) => {
+      const failDelta = (b.coverage?.checkFailed ?? 0) - (a.coverage?.checkFailed ?? 0);
+      if (failDelta !== 0) return failDelta;
+      return a.domain.localeCompare(b.domain);
+    });
+  const gapAssetIds = gapAssessments.map(a => a.assetId).filter(Boolean);
+  const gapDomainChips: ActionChip[] = gapAssessments.slice(0, 3).map(a => ({
+    label: 'DOMAIN',
+    value: a.domain
+  }));
+
   if (!posture.available) {
     actions.push({
       id: 'coverage-floor',
@@ -643,12 +662,16 @@ export function executiveActionQueue(inputs: ExecutiveActionInputs): ExecutiveAc
       chips: [
         { label: 'COVERAGE', value: `${coverage.concluded}/${coverage.applicable}` },
         ...(coverage.checkFailed > 0 ? [{ label: 'COULD NOT TELL', value: String(coverage.checkFailed) }] : []),
-        ...(coverage.notChecked > 0 ? [{ label: 'NOT CHECKED', value: String(coverage.notChecked) }] : [])
+        ...(coverage.notChecked > 0 ? [{ label: 'NOT CHECKED', value: String(coverage.notChecked) }] : []),
+        ...gapDomainChips
       ],
       primaryCta: 'Review assets',
       secondaryCta: 'Profiles & scope',
       secondaryTarget: { kind: 'scope' },
-      target: { kind: 'assets' }
+      target:
+        gapAssetIds.length > 0
+          ? { kind: 'assets', assetIds: gapAssetIds, showGapsOnly: true }
+          : { kind: 'assets' }
     });
   } else if (coverage.checkFailed > 0 || unresolved.length > 0) {
     actions.push({
@@ -664,10 +687,13 @@ export function executiveActionQueue(inputs: ExecutiveActionInputs): ExecutiveAc
       chips: [
         { label: 'ASSESSED', value: `${coverage.concluded}/${coverage.applicable}` },
         ...(coverage.checkFailed > 0 ? [{ label: 'COULD NOT TELL', value: String(coverage.checkFailed) }] : []),
-        ...(unresolved[0] ? [{ label: 'DOMAIN', value: unresolved[0].domain }] : [])
+        ...gapDomainChips
       ],
       primaryCta: 'Review assets',
-      target: { kind: 'assets' }
+      target:
+        gapAssetIds.length > 0
+          ? { kind: 'assets', assetIds: gapAssetIds, showGapsOnly: true }
+          : { kind: 'assets' }
     });
   }
 

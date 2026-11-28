@@ -5,8 +5,71 @@
       <button (click)="wailsIpc.activeTab.set('scope')" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition flex items-center space-x-1">
         <span>+ Add Target to Scope</span>
       </button>
-      <span [class]="theme() === 'dark' ? 'text-xs text-slate-400 font-mono' : 'text-xs text-slate-500 font-mono'">{{ assets().length }} total assets</span>
+      <span [class]="theme() === 'dark' ? 'text-xs text-slate-400 font-mono' : 'text-xs text-slate-500 font-mono'">
+        @if (filteredAssets().length !== assets().length) {
+          Showing {{ filteredAssets().length }} of {{ assets().length }} assets
+        } @else {
+          {{ assets().length }} total assets
+        }
+      </span>
     </div>
+  </div>
+
+  <!-- Focus banner when navigated from Executive coverage gap or domain card -->
+  @if (assetFocus()) {
+    <div data-testid="asset-focus-banner" role="status"
+      [class]="theme() === 'dark' ? 'mx-6 mt-4 px-4 py-3 rounded-lg border border-amber-800/80 bg-amber-950/40 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200' : 'mx-6 mt-4 px-4 py-3 rounded-lg border border-amber-300 bg-amber-50 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900'">
+      <div>
+        <strong>Focused view:</strong>
+        @if (focusedDomainNames().length > 0) {
+          Showing {{ focusedDomainNames().join(', ') }}
+          @if (assetFocus()?.showGapsOnly) {
+            with incomplete assessment checks expanded below.
+          }
+        } @else {
+          Showing assets matching the selected assessment view.
+        }
+      </div>
+      <button type="button" (click)="clearAssetFocus()" data-testid="clear-asset-focus-btn"
+        [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold transition' : 'px-2.5 py-1 rounded-md bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold transition'">
+        Show all {{ assets().length }} assets
+      </button>
+    </div>
+  }
+
+  <!-- Filter bar -->
+  <div [class]="theme() === 'dark' ? 'px-6 py-3 border-b border-slate-800 bg-slate-950/40 flex flex-wrap items-center justify-between gap-3' : 'px-6 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3'">
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <button type="button" (click)="clearAssetFocus(); filterMode.set('all')"
+        [class]="!assetFocus() && filterMode() === 'all'
+          ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-950 border border-cyan-700 text-cyan-300 font-semibold' : 'px-2.5 py-1 rounded-md bg-cyan-50 border border-cyan-400 text-cyan-800 font-semibold')
+          : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-600 hover:text-slate-900')">
+        All ({{ assets().length }})
+      </button>
+      <button type="button" (click)="wailsIpc.assetFocus.set(null); filterMode.set('gaps')" data-testid="filter-gaps-btn"
+        [class]="!assetFocus() && filterMode() === 'gaps'
+          ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-amber-950 border border-amber-700 text-amber-300 font-semibold' : 'px-2.5 py-1 rounded-md bg-amber-50 border border-amber-400 text-amber-800 font-semibold')
+          : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-600 hover:text-slate-900')">
+        Assessment gaps ({{ assessmentGapCount() }})
+      </button>
+      <button type="button" (click)="wailsIpc.assetFocus.set(null); filterMode.set('assessed')"
+        [class]="!assetFocus() && filterMode() === 'assessed'
+          ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-cyan-950 border border-cyan-700 text-cyan-300 font-semibold' : 'px-2.5 py-1 rounded-md bg-cyan-50 border border-cyan-400 text-cyan-800 font-semibold')
+          : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-600 hover:text-slate-900')">
+        Assessed domains ({{ assessedDomainCount() }})
+      </button>
+      <button type="button" (click)="wailsIpc.assetFocus.set(null); filterMode.set('software')"
+        [class]="!assetFocus() && filterMode() === 'software'
+          ? (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-violet-950 border border-violet-700 text-violet-300 font-semibold' : 'px-2.5 py-1 rounded-md bg-violet-50 border border-violet-400 text-violet-800 font-semibold')
+          : (theme() === 'dark' ? 'px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200' : 'px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-600 hover:text-slate-900')">
+        Software observed ({{ softwareIdentifiedCount() }})
+      </button>
+    </div>
+
+    <input type="search" placeholder="Filter by domain or source…"
+      [value]="searchQuery()"
+      (input)="searchQuery.set($any($event.target).value)"
+      [class]="theme() === 'dark' ? 'w-56 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none' : 'w-56 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-cyan-600 focus:outline-none'">
   </div>
 
   @if (actionError()) {
@@ -29,8 +92,11 @@
         </tr>
       </thead>
       <tbody [class]="theme() === 'dark' ? 'divide-y divide-slate-800' : 'divide-y divide-slate-200'">
-        @for (asset of assets(); track asset.id) {
-          <tr [class]="theme() === 'dark' ? 'hover:bg-slate-800/40 transition' : 'hover:bg-slate-50 transition'">
+        @for (asset of filteredAssets(); track asset.id) {
+          @let rowAssessment = assessmentFor(asset.id);
+          <tr [class]="hasAssessmentGap(asset.id)
+            ? (theme() === 'dark' ? 'bg-amber-950/10 hover:bg-slate-800/40 transition' : 'bg-amber-50/40 hover:bg-amber-50/70 transition')
+            : (theme() === 'dark' ? 'hover:bg-slate-800/40 transition' : 'hover:bg-slate-50 transition')">
             <td [class]="theme() === 'dark' ? 'py-4 px-6 font-mono font-bold text-white' : 'py-4 px-6 font-mono font-bold text-slate-900'">
               {{ asset.value }}
               @if (asset.dnsNames && asset.dnsNames.length > 0) {
@@ -78,6 +144,15 @@
             </td>
             <td [class]="theme() === 'dark' ? 'py-4 px-6 text-slate-400' : 'py-4 px-6 text-slate-500'">{{ asset.firstSeen }} / {{ asset.lastSeen }}</td>
             <td class="py-4 px-6 text-right space-x-2">
+              @if (rowAssessment; as assess) {
+                <button type="button" data-testid="toggle-checks-btn" (click)="toggleAssessmentPanel(asset.id)"
+                  [attr.aria-expanded]="isAssessmentExpanded(asset.id)"
+                  [class]="hasAssessmentGap(asset.id)
+                    ? (theme() === 'dark' ? 'px-2 py-1 rounded bg-amber-950/80 hover:bg-amber-900 border border-amber-700 text-amber-300 font-medium transition' : 'px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 font-medium transition')
+                    : (theme() === 'dark' ? 'px-2 py-1 rounded bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-800 text-emerald-300 font-medium transition' : 'px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-medium transition')">
+                  Checks ({{ (assess.coverage?.ok ?? 0) + (assess.coverage?.notFound ?? 0) }}/{{ assess.coverage?.total ?? 0 }}@if ((assess.coverage?.checkFailed ?? 0) > 0) { &middot; {{ assess.coverage.checkFailed }} could not tell })
+                </button>
+              }
               @let rowSwCov = softwareCoverageFor(asset.id);
               <button type="button" data-testid="toggle-software-btn" (click)="toggleSoftwarePanel(asset.id)"
                 [attr.aria-expanded]="softwareAssetId() === asset.id"
@@ -99,6 +174,66 @@
               }
             </td>
           </tr>
+          @if (rowAssessment && isAssessmentExpanded(asset.id)) {
+            @let checks = assessmentChecksFor(asset.id);
+            <tr data-testid="asset-checks-panel" [class]="theme() === 'dark' ? 'bg-slate-950/60' : 'bg-amber-50/40'">
+              <td colspan="7" class="px-6 py-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span [class]="theme() === 'dark' ? 'text-xs font-bold uppercase tracking-wider text-amber-300' : 'text-xs font-bold uppercase tracking-wider text-amber-800'">
+                      Assessment Checks · {{ rowAssessment.domain }}
+                    </span>
+                    <div [class]="theme() === 'dark' ? 'text-[11px] font-mono text-slate-400 mt-0.5' : 'text-[11px] font-mono text-slate-600 mt-0.5'">
+                      Outcome: <strong>{{ rowAssessment.outcome }}</strong>
+                      &middot; {{ (rowAssessment.coverage?.ok ?? 0) + (rowAssessment.coverage?.notFound ?? 0) }}/{{ rowAssessment.coverage?.total ?? 0 }} concluded
+                      @if ((rowAssessment.coverage?.checkFailed ?? 0) > 0) {
+                        &middot; <span [class]="theme() === 'dark' ? 'text-amber-300' : 'text-amber-800'">{{ rowAssessment.coverage.checkFailed }} could not tell</span>
+                      }
+                      @if ((rowAssessment.coverage?.notChecked ?? 0) > 0) {
+                        &middot; {{ rowAssessment.coverage.notChecked }} not checked
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                @if (rowAssessment.error) {
+                  <div [class]="theme() === 'dark' ? 'text-xs font-mono text-rose-300 bg-rose-950/40 border border-rose-900 rounded-lg px-3 py-2' : 'text-xs font-mono text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2'">
+                    {{ rowAssessment.error }}
+                  </div>
+                }
+
+                @if (checks.gaps.length > 0) {
+                  <div class="space-y-1.5">
+                    <div [class]="theme() === 'dark' ? 'text-[11px] font-semibold text-amber-300' : 'text-[11px] font-semibold text-amber-900'">
+                      Incomplete or unattempted checks ({{ checks.gaps.length }}):
+                    </div>
+                    <ul class="space-y-1.5 text-xs">
+                      @for (chk of checks.gaps; track chk.control + ':' + chk.checkId) {
+                        <li [class]="theme() === 'dark' ? 'rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 flex flex-wrap items-baseline justify-between gap-2' : 'rounded-lg border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-baseline justify-between gap-2'">
+                          <div class="flex flex-wrap items-center gap-2 min-w-0">
+                            <span [class]="chk.state === 'check_failed'
+                              ? (theme() === 'dark' ? 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-950 border border-amber-800 text-amber-300' : 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-100 border border-amber-300 text-amber-900')
+                              : (theme() === 'dark' ? 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-800 border border-slate-700 text-slate-300' : 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 border border-slate-300 text-slate-700')">
+                              {{ chk.state === 'check_failed' ? 'Could not tell' : 'Not checked' }}
+                            </span>
+                            <span [class]="theme() === 'dark' ? 'font-mono font-semibold text-slate-100' : 'font-mono font-semibold text-slate-900'">{{ chk.checkId }}</span>
+                            <span [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">({{ chk.control }})</span>
+                          </div>
+                          @if (chk.reason) {
+                            <span [class]="theme() === 'dark' ? 'text-[11px] font-mono text-slate-300' : 'text-[11px] font-mono text-slate-700'">{{ chk.reason }}</span>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                } @else {
+                  <p [class]="theme() === 'dark' ? 'text-xs text-emerald-400' : 'text-xs text-emerald-700'">
+                    All {{ checks.concluded.length }} assessment checks concluded on this domain.
+                  </p>
+                }
+              </td>
+            </tr>
+          }
           @if (expandedId() === asset.id) {
             <tr [class]="theme() === 'dark' ? 'bg-slate-950/40' : 'bg-slate-50'">
               <td colspan="7" class="px-6 py-4">

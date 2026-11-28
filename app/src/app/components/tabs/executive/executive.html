@@ -820,7 +820,7 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           @for (d of domainCards(); track d.domain) {
-            <button type="button" (click)="goToAssets()"
+            <button type="button" (click)="goToAssets({ assetIds: [d.assetId], domain: d.domain, showGapsOnly: d.checkFailed > 0 || d.notChecked > 0 || d.statusTone === 'amber' })"
               [class]="dark
                 ? 'text-left rounded-xl border border-slate-800 bg-slate-950/70 hover:border-slate-700 p-3.5 transition-colors flex flex-col'
                 : 'text-left rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white hover:border-slate-300 p-3.5 transition-colors flex flex-col'">

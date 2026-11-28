@@ -41,6 +41,21 @@ export class WailsIpcService {
   public readonly theme = this.themes.theme;
   public activeTab = signal<AppTab>('executive');
 
+  /**
+   * Optional drill-down focus carried when navigating into the Assets tab
+   * (for example, clicking "Review assets" on an inconclusive-checks action
+   * or clicking a specific Domain assessment coverage card).
+   */
+  public assetFocus = signal<{ assetIds?: string[]; domain?: string; showGapsOnly?: boolean } | null>(null);
+
+  /** Opens the Assets tab focused on specific assets or clears focus when null. */
+  public openAssetsWithFocus(
+    focus: { assetIds?: string[]; domain?: string; showGapsOnly?: boolean } | null
+  ): void {
+    this.assetFocus.set(focus);
+    this.activeTab.set('assets');
+  }
+
   // Data State
   public assets = signal<any[]>([]);
   public findings = signal<any[]>([]);
@@ -700,6 +715,7 @@ export class WailsIpcService {
       await this.transport.setActiveProfileId(target);
       this.activeProfileId.set(target);
       this.closeFinding({ restoreTab: false });
+      this.assetFocus.set(null);
       this.assessmentProgress.set(null);
       this.lastDiscovery.set(null);
       this.lastPartialTargets.set([]);
