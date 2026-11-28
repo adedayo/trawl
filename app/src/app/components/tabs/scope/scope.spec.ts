@@ -117,4 +117,68 @@ describe('Scope', () => {
     );
     expect(component.scanConfigFailed()).toBe(false);
   });
+
+  it('keeps Balanced or Exhaustive breadth selected when profile refreshes during related-domain search', async () => {
+    const list = sampleProfiles();
+    ipc.profiles.set(list);
+    ipc.activeProfileId.set('default');
+    ipc.isAuthorized.set(true);
+    ipc.seedDomainsList.set(['prod.example']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    component.applyPreset('balanced');
+    expect(component.activePreset()).toBe('balanced');
+
+    vi.spyOn(ipc, 'discoverRelatedDomains').mockImplementation(async () => {
+      // Simulate the backend SaveScope emitting profile:updated and refreshing
+      // the active profile with its previously saved Conservative scanConfig.
+      ipc.profiles.set(sampleProfiles());
+      return {
+        proposals: [],
+        searched: ['prod.example'],
+        budgetExhausted: false,
+        errors: []
+      };
+    });
+
+    await component.runDiscovery();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.activePreset()).toBe('balanced');
+    expect(component.depth()).toBe(2);
+    expect(component.budget()).toBe(75);
+    expect(component.lastDiscoverySummary()?.breadthLabel).toBe('Balanced');
+    expect(component.discoveryOutcome()).toBe('empty');
+  });
+
+  it('surfaces certificate log errors instead of claiming no related domains exist', async () => {
+    const list = sampleProfiles();
+    ipc.profiles.set(list);
+    ipc.activeProfileId.set('default');
+    ipc.isAuthorized.set(true);
+    ipc.seedDomainsList.set(['prod.example']);
+    fixture.detectChanges();
+
+    component.applyPreset('exhaustive');
+    vi.spyOn(ipc, 'discoverRelatedDomains').mockResolvedValue({
+      proposals: [],
+      searched: ['prod.example'],
+      budgetExhausted: false,
+      errors: ['prod.example: crt.sh returned HTTP 429']
+    });
+
+    await component.runDiscovery();
+    fixture.detectChanges();
+
+    expect(component.discoveryFailed()).toBe(true);
+    expect(component.discoveryOutcome()).toBe('error');
+    expect(component.discoveryErrors()).toEqual(['prod.example: crt.sh returned HTTP 429']);
+    expect(component.activePreset()).toBe('exhaustive');
+
+    const status = fixture.nativeElement.querySelector('[data-testid="discovery-status"]');
+    expect(status?.textContent).toContain('crt.sh returned HTTP 429');
+    expect(status?.textContent).not.toContain('No additional related domains were found');
+  });
 });

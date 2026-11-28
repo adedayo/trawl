@@ -105,6 +105,10 @@ type Core struct {
 	updateCached    UpdateStatus
 	updateCheckedAt time.Time
 	updateCacheURL  string
+
+	scanMu      sync.Mutex
+	nextScanID  uint64
+	activeScans map[string]map[uint64]context.CancelFunc
 }
 
 // New builds the application layer.
@@ -803,10 +807,66 @@ type ServiceProbeProgress struct {
 // so; a function that is always asynchronous cannot be made to wait, and the
 // HTTP transport needs to wait in order to report a result.
 //
+// CancelScan immediately cancels all in-flight scans belonging to the context's
+// scan profile and returns how many active target scans were signalled to stop.
+// Other scan profiles are unaffected.
+func (c *Core) CancelScan(ctx context.Context) int {
+	profileID := store.ProfileFrom(ctx)
+	c.scanMu.Lock()
+	var cancels []context.CancelFunc
+	if active := c.activeScans[profileID]; len(active) > 0 {
+		cancels = make([]context.CancelFunc, 0, len(active))
+		for _, fn := range active {
+			cancels = append(cancels, fn)
+		}
+		delete(c.activeScans, profileID)
+	}
+	c.scanMu.Unlock()
+
+	for _, fn := range cancels {
+		fn()
+	}
+	return len(cancels)
+}
+
+func (c *Core) registerActiveScan(profileID string, cancel context.CancelFunc) uint64 {
+	c.scanMu.Lock()
+	defer c.scanMu.Unlock()
+	if c.activeScans == nil {
+		c.activeScans = map[string]map[uint64]context.CancelFunc{}
+	}
+	c.nextScanID++
+	id := c.nextScanID
+	if c.activeScans[profileID] == nil {
+		c.activeScans[profileID] = map[uint64]context.CancelFunc{}
+	}
+	c.activeScans[profileID][id] = cancel
+	return id
+}
+
+func (c *Core) unregisterActiveScan(profileID string, id uint64) {
+	c.scanMu.Lock()
+	defer c.scanMu.Unlock()
+	if active := c.activeScans[profileID]; active != nil {
+		delete(active, id)
+		if len(active) == 0 {
+			delete(c.activeScans, profileID)
+		}
+	}
+}
+
 // One capability failing never cancels the others. A domain whose nameservers
 // are down must not deny the operator their repository findings.
 func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
-	cfg := c.profileScanConfig(ctx)
+	profileID := store.ProfileFrom(ctx)
+	scanCtx, cancel := context.WithCancel(ctx)
+	scanID := c.registerActiveScan(profileID, cancel)
+	defer func() {
+		c.unregisterActiveScan(profileID, scanID)
+		cancel()
+	}()
+
+	cfg := c.profileScanConfig(scanCtx)
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -830,7 +890,7 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 			discoverWG.Add(1)
 			go func() {
 				defer discoverWG.Done()
-				if err := c.networkScanner.DiscoverSubdomains(ctx, req.Domain); err != nil {
+				if err := c.networkScanner.DiscoverSubdomains(scanCtx, req.Domain); err != nil {
 					record(fmt.Errorf("discovery: %w", err))
 				}
 			}()
@@ -839,8 +899,8 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 			discoverWG.Add(1)
 			go func() {
 				defer discoverWG.Done()
-				hasThirdParty := len(c.Scope(ctx).ConsentedEndpoints) > 0
-				if _, err := c.AssessDomainWithOptions(ctx, req.Domain, service.AssessOptions{
+				hasThirdParty := len(c.Scope(scanCtx).ConsentedEndpoints) > 0
+				if _, err := c.AssessDomainWithOptions(scanCtx, req.Domain, service.AssessOptions{
 					Profile:        cfg.AssessmentProfile,
 					Discover:       cfg.DiscoverExternal && hasThirdParty,
 					DiscoverActive: cfg.DiscoverActive,
@@ -861,7 +921,10 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 			go func() {
 				defer wg.Done()
 				discoverWG.Wait()
-				if err := c.probeDiscoveredServices(ctx, probeProfile, req.Domain); err != nil {
+				if scanCtx.Err() != nil {
+					return
+				}
+				if err := c.probeDiscoveredServices(scanCtx, probeProfile, req.Domain); err != nil {
 					record(fmt.Errorf("service exposure: %w", err))
 				}
 			}()
@@ -879,7 +942,7 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := c.ScanEmailPosture(ctx, req.Domain); err != nil {
+				if _, err := c.ScanEmailPosture(scanCtx, req.Domain); err != nil {
 					record(fmt.Errorf("email posture: %w", err))
 				}
 			}()
@@ -890,7 +953,7 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := c.secretScanner.ScanRepo(ctx, req.RepoURL); err != nil {
+			if err := c.secretScanner.ScanRepo(scanCtx, req.RepoURL); err != nil {
 				record(fmt.Errorf("secret scan: %w", err))
 			}
 		}()
@@ -898,6 +961,9 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 
 	wg.Wait()
 
+	if errors.Is(scanCtx.Err(), context.Canceled) {
+		return context.Canceled
+	}
 	if len(failures) == 0 {
 		return nil
 	}

@@ -79,3 +79,29 @@ func TestDiscoveryAddsAndNeverRemoves(t *testing.T) {
 	}
 	t.Fatal("a run that disclosed nothing must not withdraw what an earlier run found")
 }
+
+func TestEffectiveDiscoveryEndpoints(t *testing.T) {
+	defaults := effectiveDiscoveryEndpoints(nil)
+	if len(defaults) == 0 {
+		t.Fatal("empty consentedEndpoints must default to the public CT log services")
+	}
+	scope := vadapter.NewScope([]string{"example.com"}, defaults)
+	if !scope.PermitsEndpoint("crt.sh") {
+		t.Fatalf("default discovery endpoints %v must permit crt.sh", defaults)
+	}
+	if !scope.PermitsEndpoint("api.certspotter.com") {
+		t.Fatalf("default discovery endpoints %v must permit api.certspotter.com", defaults)
+	}
+	if scope.PermitsEndpoint("evil.example") {
+		t.Fatal("default discovery endpoints must still refuse unrelated third-party hosts")
+	}
+
+	restricted := effectiveDiscoveryEndpoints([]string{"crt.sh"})
+	restrictedScope := vadapter.NewScope([]string{"example.com"}, restricted)
+	if !restrictedScope.PermitsEndpoint("crt.sh") {
+		t.Fatal("explicit allowlist must permit listed CT service")
+	}
+	if restrictedScope.PermitsEndpoint("api.certspotter.com") {
+		t.Fatal("explicit allowlist must remain strict and refuse unlisted CT services")
+	}
+}

@@ -274,6 +274,10 @@ export class WailsTransport implements TrawlTransport {
     await this.call<void>('TriggerScan', undefined, domain, repoUrl);
   }
 
+  async cancelScan(): Promise<number> {
+    return this.call<number>('CancelScan', 0);
+  }
+
   async eraseDiscoveredData(): Promise<void> {
     await this.callOrThrow('EraseDiscoveredData');
   }

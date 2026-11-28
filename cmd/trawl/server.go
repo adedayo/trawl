@@ -234,6 +234,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/settings/{key}", s.scoped(s.handleGetSetting))
 	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.scoped(s.handleSaveSetting)))
 	mux.HandleFunc("POST /api/v1/scans", s.authed(s.scoped(s.handleTriggerScan)))
+	mux.HandleFunc("POST /api/v1/scans/cancel", s.authed(s.scoped(s.handleCancelScan)))
 	mux.HandleFunc("DELETE /api/v1/discovered-data", s.authed(s.scoped(s.handleEraseDiscoveredData)))
 
 	// Discovery and the authorisation decisions taken on its proposals. Every
@@ -995,6 +996,13 @@ func (s *server) handleTriggerScan(w http.ResponseWriter, r *http.Request) {
 		s.publishForProfile(profileID, event.EventScanProgress, core.NewScanOutcomeForProfile(profileID, req, err))
 
 		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"status": core.ScanStatusCancelled,
+					"error":  "scan stopped by operator",
+				})
+				return
+			}
 			// A partial scan is reported as such. The results that did
 			// complete are already persisted, so this is not a failure to be
 			// retried blindly — it is an outcome to be read.
@@ -1219,6 +1227,14 @@ func (s *server) handleIngestEmailPosture(w http.ResponseWriter, r *http.Request
 
 	s.publish(event.EventIngestReceived, map[string]string{"kind": "email-posture", "domain": posture.Domain})
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+}
+
+func (s *server) handleCancelScan(w http.ResponseWriter, r *http.Request) {
+	cancelled := s.core.CancelScan(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":    core.ScanStatusCancelled,
+		"cancelled": cancelled,
+	})
 }
 
 // ─── WebSocket ───────────────────────────────────────────────────────────────

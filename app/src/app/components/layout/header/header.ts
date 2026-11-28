@@ -17,6 +17,7 @@ export class HeaderComponent {
   followsEnvironment = this.themes.followsEnvironment;
   activeTab = this.wailsIpc.activeTab;
   isScanning = this.wailsIpc.isScanning;
+  isStopping = this.wailsIpc.isStopping;
   isAuthorized = this.wailsIpc.isAuthorized;
   assets = this.wailsIpc.assets;
   findings = this.wailsIpc.findings;
@@ -94,6 +95,9 @@ export class HeaderComponent {
     // reporting completion made the results look order-dependent: a domain
     // added later never produced findings, so the estate appeared to shrink.
     this.wailsIpc.scanAuthorisedScope().then(failures => {
+      if (this.wailsIpc.lastScanCancelled()) {
+        return;
+      }
       if (failures.length === 0) {
         // A scan that ran but came back incomplete has already been reported
         // by the service, naming the targets. Overwriting that with a success
@@ -120,6 +124,11 @@ export class HeaderComponent {
       this.wailsIpc.setScanStatus(
         `The scan could not be started: ${err instanceof Error ? err.message : err}`, 'error');
     });
+  }
+
+  /** Stops the currently running scan immediately. */
+  stopScan() {
+    void this.wailsIpc.cancelCurrentScan();
   }
 
   /** Dismisses the status line. */

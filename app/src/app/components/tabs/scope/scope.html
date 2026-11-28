@@ -541,23 +541,99 @@
     }
 
     <!-- Run -->
-    <div class="flex items-center gap-3">
-      <button (click)="runDiscovery()" [disabled]="isDiscovering() || !isAuthorized()"
-        [class]="theme() === 'dark' ? 'px-4 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold text-xs transition' : 'px-4 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs transition'">
-        {{ isDiscovering() ? 'Searching certificate logs…' : 'Search for related domains' }}
+    <div class="flex items-center gap-3 flex-wrap">
+      <button type="button" (click)="runDiscovery()" [disabled]="!canRunDiscovery()" data-testid="run-discovery-btn"
+        [class]="theme() === 'dark' ? 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-bold text-xs transition' : 'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold text-xs transition'">
+        @if (isDiscovering()) {
+          <svg class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span>Searching certificate logs…</span>
+        } @else {
+          <span>Search for related domains</span>
+        }
       </button>
+
+      <button type="button" (click)="showTuning.set(!showTuning())" data-testid="active-breadth-pill"
+        [class]="theme() === 'dark' ? 'px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-700 hover:border-cyan-600 text-[11px] font-mono text-slate-300 transition' : 'px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-300 hover:border-cyan-600 text-[11px] font-mono text-slate-700 transition'">
+        Breadth: <strong [class]="theme() === 'dark' ? 'text-cyan-400' : 'text-cyan-700'">{{ activeBreadthLabel() }}</strong>
+        ({{ depth() }} {{ depth() === 1 ? 'hop' : 'hops' }} &middot; max {{ maxSans() }} SANs)
+      </button>
+
       @if (!isAuthorized()) {
         <span [class]="theme() === 'dark' ? 'text-[11px] text-amber-400' : 'text-[11px] text-amber-700'">
           Sign the authorisation above before searching.
         </span>
+      } @else if (seedDomainsList().length === 0) {
+        <span [class]="theme() === 'dark' ? 'text-[11px] text-amber-400' : 'text-[11px] text-amber-700'">
+          Add at least one seed domain above before searching.
+        </span>
       }
     </div>
 
-    @if (discoveryMessage()) {
-      <div role="status" [class]="discoveryFailed()
-        ? (theme() === 'dark' ? 'text-[11px] text-rose-300' : 'text-[11px] text-rose-700')
-        : (theme() === 'dark' ? 'text-[11px] text-emerald-400' : 'text-[11px] text-emerald-700')">
-        {{ discoveryMessage() }}
+    <!-- Active search progress -->
+    @if (isDiscovering()) {
+      <div role="status" aria-live="polite"
+        [class]="theme() === 'dark' ? 'rounded-xl border border-cyan-900/70 bg-cyan-950/30 p-3.5 text-xs text-cyan-200 space-y-1' : 'rounded-xl border border-cyan-200 bg-cyan-50 p-3.5 text-xs text-cyan-900 space-y-1'">
+        <div class="font-semibold">
+          Querying public certificate transparency logs (CertSpotter and crt.sh)…
+        </div>
+        <div [class]="theme() === 'dark' ? 'text-[11px] text-cyan-300/80 font-mono' : 'text-[11px] text-cyan-800/80 font-mono'">
+          Seeds: {{ formattedDomains() }} &middot; Breadth: {{ activeBreadthLabel() }} ({{ depth() }} {{ depth() === 1 ? 'hop' : 'hops' }}, max {{ maxSans() }} SANs, limit {{ budget() }})
+        </div>
+      </div>
+    }
+
+    <!-- Search result summary -->
+    @if (!isDiscovering() && discoveryMessage()) {
+      <div role="status" data-testid="discovery-status"
+        [class]="discoveryFailed()
+          ? (theme() === 'dark' ? 'rounded-xl border border-rose-800/80 bg-rose-950/40 p-4 space-y-2' : 'rounded-xl border border-rose-300 bg-rose-50 p-4 space-y-2')
+          : discoveryOutcome() === 'partial'
+            ? (theme() === 'dark' ? 'rounded-xl border border-amber-800/80 bg-amber-950/30 p-4 space-y-2' : 'rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2')
+            : discoveryOutcome() === 'empty'
+              ? (theme() === 'dark' ? 'rounded-xl border border-slate-700 bg-slate-950/70 p-4 space-y-2' : 'rounded-xl border border-slate-300 bg-slate-50 p-4 space-y-2')
+              : (theme() === 'dark' ? 'rounded-xl border border-emerald-800/80 bg-emerald-950/30 p-4 space-y-2' : 'rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2')">
+
+        <div [class]="discoveryFailed()
+          ? (theme() === 'dark' ? 'text-xs font-semibold text-rose-200' : 'text-xs font-semibold text-rose-800')
+          : discoveryOutcome() === 'partial'
+            ? (theme() === 'dark' ? 'text-xs font-semibold text-amber-200' : 'text-xs font-semibold text-amber-900')
+            : discoveryOutcome() === 'empty'
+              ? (theme() === 'dark' ? 'text-xs font-semibold text-slate-200' : 'text-xs font-semibold text-slate-800')
+              : (theme() === 'dark' ? 'text-xs font-semibold text-emerald-300' : 'text-xs font-semibold text-emerald-800')">
+          {{ discoveryMessage() }}
+        </div>
+
+        @if (lastDiscoverySummary(); as summary) {
+          <div [class]="theme() === 'dark' ? 'text-[11px] font-mono text-slate-400' : 'text-[11px] font-mono text-slate-600'">
+            Searched {{ summary.searched.join(', ') }} &middot; {{ summary.breadthLabel }} ({{ summary.depth }} {{ summary.depth === 1 ? 'hop' : 'hops' }}, max {{ summary.maxSans }} SANs, limit {{ summary.budget }})
+          </div>
+        }
+
+        @if (discoveryOutcome() === 'empty') {
+          <p [class]="theme() === 'dark' ? 'text-[11px] text-slate-400 leading-relaxed' : 'text-[11px] text-slate-600 leading-relaxed'">
+            Related-domain search only looks for <strong>other registrable domains</strong> that appeared on shared TLS certificates with your seeds.
+            To discover subdomains and run security checks on your authorised domains, click <strong>Trigger Scan</strong> in the top bar.
+            @if (activePreset() === 'conservative') {
+              You can also try widening search breadth to <strong>Balanced</strong> or <strong>Exhaustive</strong> in Search settings.
+            }
+          </p>
+        }
+
+        @if (discoveryErrors().length > 0) {
+          <div class="space-y-1 pt-1">
+            <div [class]="theme() === 'dark' ? 'text-[11px] font-semibold text-amber-300' : 'text-[11px] font-semibold text-amber-800'">
+              Lookup details ({{ discoveryErrors().length }}):
+            </div>
+            <ul [class]="theme() === 'dark' ? 'list-disc list-inside space-y-0.5 text-[11px] font-mono text-rose-300/90 break-all' : 'list-disc list-inside space-y-0.5 text-[11px] font-mono text-rose-800 break-all'">
+              @for (err of discoveryErrors(); track err) {
+                <li>{{ err }}</li>
+              }
+            </ul>
+          </div>
+        }
       </div>
     }
 

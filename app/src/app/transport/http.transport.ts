@@ -364,6 +364,11 @@ export class HttpTransport implements TrawlTransport {
     await this.send('POST', '/api/v1/scans', { domain, repoUrl });
   }
 
+  async cancelScan(): Promise<number> {
+    const res = await this.send<{ cancelled?: number }>('POST', '/api/v1/scans/cancel', {});
+    return res?.cancelled ?? 0;
+  }
+
   /**
    * Unlike the other writes, this one propagates failure rather than logging
    * it and returning. The operator is about to be told their estate was

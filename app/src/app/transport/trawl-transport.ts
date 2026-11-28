@@ -297,6 +297,12 @@ export interface TrawlTransport {
   triggerScan(domain: string, repoUrl: string): Promise<void>;
 
   /**
+   * Immediately cancels any active scans running for the active profile and
+   * returns the number of in-flight target scans signalled to stop.
+   */
+  cancelScan(): Promise<number>;
+
+  /**
    * Erases everything the engine discovered, preserving configuration and
    * authorised scope.
    *

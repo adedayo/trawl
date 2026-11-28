@@ -360,3 +360,9 @@ func (a *App) TriggerScan(domain string, repoURL string) error {
 	}()
 	return nil
 }
+
+// CancelScan immediately stops any active scans running for the active profile
+// and returns the number of in-flight target scans signalled to cancel.
+func (a *App) CancelScan() int {
+	return a.core.CancelScan(a.profileCtx())
+}

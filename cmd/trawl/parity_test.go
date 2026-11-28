@@ -65,6 +65,7 @@ var wailsMethodRoutes = map[string]string{
 	"GetSetting":                     "GET /api/v1/settings/{key}",
 	"SaveSetting":                    "PUT /api/v1/settings/{key}",
 	"TriggerScan":                    "POST /api/v1/scans",
+	"CancelScan":                     "POST /api/v1/scans/cancel",
 	"EraseDiscoveredData":            "DELETE /api/v1/discovered-data",
 	"DiscoverRelatedDomains":         "POST /api/v1/discovery/related",
 	"AuthoriseProposedDomains":       "POST /api/v1/discovery/authorise",

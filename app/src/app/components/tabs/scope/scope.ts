@@ -48,31 +48,35 @@ export class ScopeComponent {
   constructor() {
     effect(() => {
       const p = this.activeProfile();
-      if (p) {
-        if (this.lastSyncedProfileId && this.lastSyncedProfileId !== p.id) {
-          this.scanConfigMessage.set('');
-          this.scanConfigFailed.set(false);
-          this.wipeMessage.set('');
-          this.wipeFailed.set(false);
-          this.discoveryMessage.set('');
-          this.discoveryFailed.set(false);
-          this.confirmingWipe.set(false);
-          this.confirmingDeleteProfile.set(false);
-          this.editingProfileDetails.set(false);
-        }
+      if (!p) return;
+      const firstSync = this.lastSyncedProfileId === '';
+      const switchedProfile = !firstSync && this.lastSyncedProfileId !== p.id;
+      if (switchedProfile) {
+        this.scanConfigMessage.set('');
+        this.scanConfigFailed.set(false);
+        this.wipeMessage.set('');
+        this.wipeFailed.set(false);
+        this.discoveryMessage.set('');
+        this.discoveryFailed.set(false);
+        this.discoveryErrors.set([]);
+        this.discoveryOutcome.set('idle');
+        this.lastDiscoverySummary.set(null);
+        this.confirmingWipe.set(false);
+        this.confirmingDeleteProfile.set(false);
+        this.editingProfileDetails.set(false);
+      }
+      // Only hydrate drafts and discovery controls on initial load or when
+      // switching profiles. Background profile refreshes (such as SaveScope
+      // emitting profile:updated during related-domain discovery) must never
+      // overwrite the operator's active breadth selection or unsaved edits.
+      if (firstSync || switchedProfile) {
         this.lastSyncedProfileId = p.id;
         this.scanConfigDraft.set({ ...DEFAULT_SCAN_CONFIG, ...p.scanConfig });
         this.editProfileName.set(p.name);
         this.editProfileDescription.set(p.description || '');
-        if (p.scanConfig?.discoveryDepth) {
-          this.depth.set(p.scanConfig.discoveryDepth);
-        }
-        if (p.scanConfig?.discoveryBudget) {
-          this.budget.set(p.scanConfig.discoveryBudget);
-        }
-        if (p.scanConfig?.discoveryMaxSans) {
-          this.maxSans.set(p.scanConfig.discoveryMaxSans);
-        }
+        this.depth.set(p.scanConfig?.discoveryDepth || 1);
+        this.budget.set(p.scanConfig?.discoveryBudget || 50);
+        this.maxSans.set(p.scanConfig?.discoveryMaxSans || 25);
       }
     });
   }
@@ -383,6 +387,17 @@ export class ScopeComponent {
 
   discoveryMessage = signal<string>('');
   discoveryFailed = signal<boolean>(false);
+  discoveryErrors = signal<string[]>([]);
+  discoveryOutcome = signal<'idle' | 'found' | 'empty' | 'partial' | 'error'>('idle');
+  lastDiscoverySummary = signal<{
+    searched: string[];
+    breadthLabel: string;
+    depth: number;
+    maxSans: number;
+    budget: number;
+    foundCount: number;
+    budgetExhausted: boolean;
+  } | null>(null);
   showDismissed = signal<boolean>(false);
 
   /** Search depth: how many hops of shared-certificate evidence to follow. */
@@ -427,6 +442,17 @@ export class ScopeComponent {
       x => x.depth === this.depth() && x.budget === this.budget() && x.maxSans === this.maxSans());
     return p ? p.id : null;
   });
+
+  /** Human-readable label for the currently selected search breadth. */
+  activeBreadthLabel = computed(() => {
+    const id = this.activePreset();
+    if (!id) return 'Custom';
+    return this.presets.find(x => x.id === id)?.name ?? 'Custom';
+  });
+
+  canRunDiscovery = computed(() =>
+    this.isAuthorized() && this.seedDomainsList().length > 0 && !this.isDiscovering()
+  );
 
   applyPreset(id: string): void {
     const p = this.presets.find(x => x.id === id);
@@ -506,24 +532,62 @@ export class ScopeComponent {
    * traffic sent to somebody else's infrastructure.
    */
   async runDiscovery(): Promise<void> {
+    if (!this.isAuthorized() || this.seedDomainsList().length === 0) {
+      return;
+    }
     this.discoveryMessage.set('');
     this.discoveryFailed.set(false);
+    this.discoveryErrors.set([]);
+    this.discoveryOutcome.set('idle');
+    this.lastDiscoverySummary.set(null);
     this.clearSelection();
+
+    const runDepth = this.depth();
+    const runBudget = this.budget();
+    const runMaxSans = this.maxSans();
+    const breadthLabel = this.activeBreadthLabel();
+
     try {
       const result = await this.wailsIpc.discoverRelatedDomains({
-        depth: this.depth(),
-        budget: this.budget(),
-        maxSans: this.maxSans()
+        depth: runDepth,
+        budget: runBudget,
+        maxSans: runMaxSans
       });
 
       const n = result.proposals?.length ?? 0;
-      if (n === 0) {
+      const errors = (result.errors ?? []).filter(Boolean);
+      const searched = (result.searched && result.searched.length > 0)
+        ? result.searched
+        : [...this.seedDomainsList()];
+
+      this.discoveryErrors.set(errors);
+      this.lastDiscoverySummary.set({
+        searched,
+        breadthLabel,
+        depth: runDepth,
+        maxSans: runMaxSans,
+        budget: runBudget,
+        foundCount: n,
+        budgetExhausted: !!result.budgetExhausted
+      });
+
+      if (errors.length > 0 && n === 0) {
+        this.discoveryFailed.set(true);
+        this.discoveryOutcome.set('error');
         this.discoveryMessage.set(
-          'No related domains were found that you have not already decided upon.');
+          'Certificate transparency lookups returned errors, so this search could not confirm whether related domains exist.'
+        );
+      } else if (n === 0) {
+        this.discoveryOutcome.set('empty');
+        this.discoveryMessage.set(
+          'No additional related domains were found sharing certificates with your authorised seed domains.'
+        );
       } else {
+        this.discoveryOutcome.set(errors.length > 0 ? 'partial' : 'found');
         this.discoveryMessage.set(
           `${n} related ${n === 1 ? 'domain' : 'domains'} found. ` +
-          'Nothing has been assessed: review the evidence and authorise what is yours.');
+          'Nothing has been assessed: review the evidence and authorise what is yours.'
+        );
       }
       if (result.budgetExhausted) {
         this.discoveryMessage.update(m =>
@@ -532,6 +596,7 @@ export class ScopeComponent {
     } catch (e) {
       console.error('Trawl: discovery failed:', e);
       this.discoveryFailed.set(true);
+      this.discoveryOutcome.set('error');
       this.discoveryMessage.set(
         'The search could not be completed, so this is not a statement that ' +
         `nothing is out there: ${e instanceof Error ? e.message : e}`);

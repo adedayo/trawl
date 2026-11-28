@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	vaudit "github.com/adedayo/vantage/pkg/audit"
 	vct "github.com/adedayo/vantage/pkg/ct"
 
 	vadapter "github.com/adedayo/trawl/pkg/scanner/vantage"
@@ -90,9 +91,11 @@ func (svc *AssessmentService) DiscoverRelated(
 		return DiscoveryResult{}, fmt.Errorf("discovery: no authorised domains to expand from")
 	}
 
-	// The HTTP client is the scoped one, so a log service the operator has not
-	// consented to is refused at the transport rather than merely unused.
-	scope := vadapter.NewScope(authorisedDomains, consentedEndpoints)
+	// The HTTP client is the scoped one, so any endpoint outside the permitted
+	// certificate transparency log services is refused at the transport rather
+	// than merely unused.
+	endpoints := effectiveDiscoveryEndpoints(consentedEndpoints)
+	scope := vadapter.NewScope(authorisedDomains, endpoints)
 	guardedHTTP := vadapter.NewScopedHTTPClient(nil, scope)
 	source := vct.DefaultSourcesWith(guardedHTTP)
 
@@ -170,6 +173,29 @@ func (svc *AssessmentService) DiscoverRelated(
 	sort.Strings(result.Errors)
 
 	return result, nil
+}
+
+// effectiveDiscoveryEndpoints returns the third-party CT log hosts that
+// DiscoverRelated is permitted to contact.
+//
+// When the operator has configured an explicit non-empty ConsentedEndpoints
+// allowlist, it is respected strictly. When the list is empty (the default on
+// a fresh profile), explicitly invoking related-domain discovery permits the
+// default public certificate transparency log services queried by vantage so
+// the search can run out of the box without relaxing the scope guard for any
+// other host.
+func effectiveDiscoveryEndpoints(consentedEndpoints []string) []string {
+	if len(consentedEndpoints) > 0 {
+		return append([]string(nil), consentedEndpoints...)
+	}
+	var endpoints []string
+	for _, svcName := range []vaudit.ThirdPartyService{
+		vaudit.ServiceCertSpotter,
+		vaudit.ServiceCRTSh,
+	} {
+		endpoints = append(endpoints, svcName.Endpoints()...)
+	}
+	return endpoints
 }
 
 // firstIssuer returns a certificate authority seen for the domain, if any.

@@ -342,6 +342,36 @@ describe('Header', () => {
       expect(ipc.scanStatusMessage()).toContain('broken.example');
       expect(ipc.scanStatusTone()).toBe('warning');
     });
+
+    it('renders Stop Scan while scanning and cancels the active scan immediately', async () => {
+      vi.spyOn(ipc.transport, 'triggerScan').mockImplementation(async () => {
+        // Detached scan that stays in flight until stopped.
+      });
+      const cancelSpy = vi.spyOn(ipc.transport, 'cancelScan').mockResolvedValue(1);
+
+      ipc.isAuthorized.set(true);
+      ipc.seedDomainsList.set(['typo.example', 'second.example']);
+      ipc.seedReposList.set([]);
+
+      component.triggerScan();
+      await new Promise(r => setTimeout(r, 0));
+      fixture.detectChanges();
+
+      const stopBtn = fixture.nativeElement.querySelector('[data-testid="header-stop-scan"]') as HTMLButtonElement | null;
+      expect(stopBtn).toBeTruthy();
+      expect(stopBtn?.textContent).toContain('Stop Scan');
+
+      stopBtn!.click();
+      await new Promise(r => setTimeout(r, 0));
+      fixture.detectChanges();
+
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+      expect(ipc.isScanning()).toBe(false);
+      expect(ipc.lastScanCancelled()).toBe(true);
+      expect(ipc.scanStatusTone()).toBe('warning');
+      expect(ipc.scanStatusMessage()).toContain('Scan stopped');
+      expect(ipc.scanStatusMessage()).not.toContain('Scan complete');
+    });
   });
 
   it('returns to the findings list when the findings tab is chosen while a detail is open', async () => {

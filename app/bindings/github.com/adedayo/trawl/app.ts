@@ -52,6 +52,14 @@ export function AuthoriseProposedDomains(domains: string[] | null): $Cancellable
 }
 
 /**
+ * CancelScan immediately stops any active scans running for the active profile
+ * and returns the number of in-flight target scans signalled to cancel.
+ */
+export function CancelScan(): $CancellablePromise<number> {
+    return $Call.ByID(3382920418);
+}
+
+/**
  * CheckForUpdate checks whether a newer stable release of Trawl is available.
  */
 export function CheckForUpdate(): $CancellablePromise<core$0.UpdateStatus> {

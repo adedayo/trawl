@@ -1,5 +1,10 @@
 package core
 
+import (
+	"context"
+	"errors"
+)
+
 // ScanOutcome is how a scan ended, as distinct from what it found.
 //
 // Every deployment announces completion on the event bus, and until now the
@@ -40,6 +45,9 @@ const (
 	// Whatever was assessed is persisted; the coverage figures account for
 	// the rest.
 	ScanStatusPartial = "completed-with-failures"
+	// ScanStatusCancelled means the operator stopped the scan before it finished.
+	// Whatever was assessed before cancellation remains persisted.
+	ScanStatusCancelled = "cancelled"
 )
 
 // NewScanOutcome builds the completion payload for a finished scan.
@@ -51,8 +59,13 @@ func NewScanOutcome(req ScanRequest, err error) ScanOutcome {
 		Status:  ScanStatusCompleted,
 	}
 	if err != nil {
-		out.Status = ScanStatusPartial
-		out.Error = err.Error()
+		if errors.Is(err, context.Canceled) {
+			out.Status = ScanStatusCancelled
+			out.Error = "scan stopped by operator"
+		} else {
+			out.Status = ScanStatusPartial
+			out.Error = err.Error()
+		}
 	}
 	return out
 }

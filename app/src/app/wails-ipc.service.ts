@@ -513,6 +513,13 @@ export class WailsIpcService {
    * the scan was complete while the remaining targets were still running.
    */
   private scopeScanInFlight = false;
+  private scopeScanCancelled = false;
+
+  /** True while a stop request is being sent to the engine. */
+  public isStopping = signal<boolean>(false);
+
+  /** True when the most recent scan run was stopped by the operator. */
+  public lastScanCancelled = signal<boolean>(false);
 
   /**
    * Targets whose completion event has not yet arrived.
@@ -580,7 +587,7 @@ export class WailsIpcService {
    * missing one. Anything that explicitly is not "completed" is recorded.
    */
   private noteOutcome(payload: any): void {
-    if (!payload || !payload.status || payload.status === 'completed') {
+    if (!payload || !payload.status || payload.status === 'completed' || payload.status === 'cancelled') {
       return;
     }
     const target = payload.domain || payload.repoUrl || 'a target';
@@ -591,6 +598,10 @@ export class WailsIpcService {
   }
 
   private async onScanComplete(payload?: any): Promise<void> {
+    const cancelledEvent = payload?.status === 'cancelled';
+    if (cancelledEvent) {
+      this.lastScanCancelled.set(true);
+    }
     this.noteOutcome(payload);
 
     await Promise.all([
@@ -612,6 +623,17 @@ export class WailsIpcService {
 
     this.assessmentProgress.set(null);
     this.isScanning.set(false);
+    this.isStopping.set(false);
+
+    if (cancelledEvent || this.lastScanCancelled()) {
+      this.partialTargets = [];
+      this.lastPartialTargets.set([]);
+      this.setScanStatus(
+        'Scan stopped. Any results already collected have been kept.',
+        'warning'
+      );
+      return;
+    }
 
     if (this.partialTargets.length > 0) {
       // Named rather than counted. "1 target incomplete" leaves the operator
@@ -894,7 +916,10 @@ export class WailsIpcService {
     const total = domains.length + repos.length;
 
     this.isScanning.set(true);
+    this.isStopping.set(false);
     this.scopeScanInFlight = true;
+    this.scopeScanCancelled = false;
+    this.lastScanCancelled.set(false);
     this.pendingTargets = 0;
     this.targetsDone = 0;
     this.targetsTotal = total;
@@ -906,6 +931,7 @@ export class WailsIpcService {
 
     try {
       for (const domain of domains) {
+        if (this.scopeScanCancelled) break;
         this.setScanStatus(`Requesting ${domain} (${++issued} of ${total})…`);
         // Counted before the request is issued. An inline deployment publishes
         // completion before the response is written, so a target counted
@@ -914,6 +940,10 @@ export class WailsIpcService {
         try {
           await this.transport.triggerScan(domain, '');
         } catch (e) {
+          if (this.scopeScanCancelled) {
+            this.pendingTargets = Math.max(0, this.pendingTargets - 1);
+            break;
+          }
           console.error(`Trawl: scanning ${domain} failed:`, e);
           // A rejected request will never produce a completion event, so it
           // must be taken back off the count or the run would wait forever.
@@ -923,18 +953,23 @@ export class WailsIpcService {
       }
 
       for (const repoUrl of repos) {
+        if (this.scopeScanCancelled) break;
         this.setScanStatus(`Requesting ${repoUrl} (${++issued} of ${total})…`);
         this.pendingTargets++;
         try {
           await this.transport.triggerScan('', repoUrl);
         } catch (e) {
+          if (this.scopeScanCancelled) {
+            this.pendingTargets = Math.max(0, this.pendingTargets - 1);
+            break;
+          }
           console.error(`Trawl: scanning ${repoUrl} failed:`, e);
           this.pendingTargets--;
           failures.push(repoUrl);
         }
       }
 
-      if (this.pendingTargets > 0) {
+      if (!this.scopeScanCancelled && this.pendingTargets > 0) {
         this.setScanStatus(
           `Scanning ${this.pendingTargets} target(s) - waiting for results…`
         );
@@ -950,6 +985,46 @@ export class WailsIpcService {
     }
 
     return failures;
+  }
+
+  /**
+   * Immediately cancels any in-flight scan for the active profile.
+   *
+   * Releases the portfolio wait immediately so the UI unlocks without waiting
+   * on slow network timeouts, while signalling the Go engine to cancel every
+   * running scanner context for the active profile.
+   */
+  public async cancelCurrentScan(): Promise<void> {
+    if (!this.isScanning() && !this.scopeScanInFlight) {
+      return;
+    }
+    this.scopeScanCancelled = true;
+    this.lastScanCancelled.set(true);
+    this.isStopping.set(true);
+    this.setScanStatus('Stopping scan…', 'warning');
+
+    // Unblock any awaiting portfolio loop immediately so the UI settles promptly.
+    this.pendingTargets = 0;
+    const settled = this.allTargetsSettled;
+    this.allTargetsSettled = null;
+    settled?.();
+
+    try {
+      await this.transport.cancelScan();
+    } catch (e) {
+      console.error('Trawl: cancelling scan failed:', e);
+    } finally {
+      this.scopeScanInFlight = false;
+      this.assessmentProgress.set(null);
+      this.isScanning.set(false);
+      this.isStopping.set(false);
+      this.partialTargets = [];
+      this.lastPartialTargets.set([]);
+      this.setScanStatus(
+        'Scan stopped. Any results already collected have been kept.',
+        'warning'
+      );
+    }
   }
 
   /**

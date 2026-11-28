@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -56,5 +57,15 @@ func TestScanOutcomeNamesItsTarget(t *testing.T) {
 func TestScanOutcomeIsMarkedAsACompletion(t *testing.T) {
 	if got := core.NewScanOutcome(core.ScanRequest{Domain: "example.com"}, nil).Phase; got != "complete" {
 		t.Errorf("Expected phase %q, got %q", "complete", got)
+	}
+}
+
+func TestScanOutcomeReportsCancellationDistinctly(t *testing.T) {
+	out := core.NewScanOutcome(core.ScanRequest{Domain: "typo.example"}, context.Canceled)
+	if out.Status != core.ScanStatusCancelled {
+		t.Errorf("Expected cancelled scan to report %q, got %q", core.ScanStatusCancelled, out.Status)
+	}
+	if out.Error == "" {
+		t.Error("Expected cancelled scan outcome to carry an explanatory message")
 	}
 }
