@@ -96,7 +96,7 @@ chmod +x Trawl-linux-amd64.AppImage && ./Trawl-linux-amd64.AppImage
 ```
 
 The tarball contains a bare binary. It will not start without
-`libgtk-3-0` and `libwebkit2gtk-4.1-0`; the `.deb` and `.rpm` declare those,
+`libgtk-4-1` and `libwebkitgtk-6.0-4`; the `.deb` and `.rpm` declare those,
 which is the reason to prefer them.
 
 ---

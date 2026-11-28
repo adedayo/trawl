@@ -245,6 +245,9 @@
     section {
       padding: 64px 0;
     }
+    section[id] {
+      scroll-margin-top: 84px;
+    }
     .section-head {
       max-width: 740px;
       margin-bottom: 32px;
@@ -384,6 +387,78 @@
     .state-cf { background: rgba(251, 191, 36, 0.14); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.35); }
     .state-pill p { margin: 0; font-size: 0.88rem; color: var(--text-muted); }
 
+    /* Quick start install tabs (Checkmate-inspired) */
+    .install-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 26px 0 14px;
+    }
+    .install-tab {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 8px 15px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .install-tab:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .install-tab[aria-selected="true"] {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #ffffff;
+    }
+    .code-panel {
+      position: relative;
+      background: #060d1f;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      overflow-x: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .code-panel pre {
+      margin: 0;
+      padding-right: 76px;
+      font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+      font-size: 0.87rem;
+      line-height: 1.7;
+      color: #e2e8f0;
+      white-space: pre;
+    }
+    .code-panel .code-comment {
+      color: #64748b;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .copy-btn:hover {
+      border-color: var(--cyan);
+      color: var(--text);
+    }
+    .copy-btn.copied {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+    }
+
     /* Callout */
     .cta-box {
       margin-top: 22px;
@@ -462,7 +537,7 @@
         <a href="#why-trawl">Why Trawl</a>
         <a href="#tour">Product Tour</a>
         <a href="#trust">Honest Reporting</a>
-        <a href="#get-started">Get Started</a>
+        <a href="#quick-start">Quick Start</a>
       </nav>
       <a class="btn btn-secondary" href="https://github.com/adedayo/trawl" target="_blank" rel="noopener">
         View on GitHub
@@ -485,7 +560,7 @@
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#tour">See Trawl in Action</a>
-          <a class="btn btn-secondary" href="#get-started">Get Started</a>
+          <a class="btn btn-secondary" href="#quick-start">Get Started</a>
         </div>
         <div class="hero-meta">
           <span><strong>Private by design</strong> · runs inside your own environment</span>
@@ -661,6 +736,31 @@
       </div>
     </section>
 
+    <section id="quick-start">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow" style="color: var(--emerald);">Quick start</div>
+          <h2>Up and running in under a minute</h2>
+          <p>
+            Pick your installation path below. Everything runs locally on your machine or self-hosted inside
+            your own infrastructure.
+          </p>
+        </div>
+
+        <div class="install-tabs" role="tablist" aria-label="Installation options">
+          <button class="install-tab" role="tab" aria-selected="true" data-install="desktop">Desktop App</button>
+          <button class="install-tab" role="tab" aria-selected="false" data-install="cli">Server &amp; CLI</button>
+          <button class="install-tab" role="tab" aria-selected="false" data-install="docker">Docker &amp; Compose</button>
+          <button class="install-tab" role="tab" aria-selected="false" data-install="verify">Verify Download</button>
+        </div>
+
+        <div class="code-panel">
+          <button type="button" class="copy-btn" id="install-copy-btn" aria-label="Copy installation commands">Copy</button>
+          <pre id="install-code"></pre>
+        </div>
+      </div>
+    </section>
+
     <section id="get-started">
       <div class="container">
         <div class="section-head">
@@ -828,6 +928,97 @@
         tourDesc.textContent = slide.desc;
       });
     });
+
+    const installSnippets = {
+      desktop: `# macOS (Apple Silicon & Intel) via Homebrew Cask (recommended)
+brew install --cask adedayo/tap/trawl
+
+# Linux (Debian/Ubuntu .deb, Fedora/RHEL .rpm, or AppImage from Releases)
+sudo apt install ./trawl_*_amd64.deb
+sudo dnf install ./trawl-*.x86_64.rpm
+
+# Windows (amd64 & arm64 installer from GitHub Releases)
+# Download Trawl-windows-amd64-installer.exe from:
+# https://github.com/adedayo/trawl/releases/latest`,
+      cli: `# macOS & Linux via Homebrew
+brew install adedayo/tap/trawl-cli
+trawl server
+
+# Run continuously as a background service
+brew services start trawl-cli
+
+# Or build from source with Go
+go install github.com/adedayo/trawl/cmd/trawl@latest`,
+      docker: `# Guided self-hosted stack (trawl-server + nginx dashboard)
+git clone https://github.com/adedayo/trawl.git
+cd trawl
+./setup.sh
+
+# Or run directly with Docker Compose (pin TRAWL_VERSION in production)
+cd deploy/compose
+TRAWL_VERSION=v0.4.2 docker compose up -d`,
+      verify: `# 1. Verify artefact checksum against SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing
+
+# 2. Verify keyless Sigstore cosign signature (publicly logged in Rekor)
+cosign verify-blob \\
+  --certificate SHA256SUMS.pem \\
+  --signature SHA256SUMS.sig \\
+  --certificate-identity-regexp '^https://github.com/adedayo/trawl/' \\
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\
+  SHA256SUMS`
+    };
+
+    const installTabs = document.querySelectorAll('.install-tab');
+    const installCode = document.getElementById('install-code');
+    const installCopyBtn = document.getElementById('install-copy-btn');
+    let activeInstallKey = 'desktop';
+
+    function renderInstallSnippet(key) {
+      const raw = installSnippets[key] || '';
+      activeInstallKey = key;
+      installCode.innerHTML = raw
+        .split('\n')
+        .map(line => {
+          const escaped = line
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          return line.trimStart().startsWith('#')
+            ? `<span class="code-comment">${escaped}</span>`
+            : escaped;
+        })
+        .join('\n');
+    }
+
+    installTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const key = tab.dataset.install;
+        if (!installSnippets[key]) return;
+        installTabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+        renderInstallSnippet(key);
+        installCopyBtn.textContent = 'Copy';
+        installCopyBtn.classList.remove('copied');
+      });
+    });
+
+    installCopyBtn.addEventListener('click', async () => {
+      const raw = installSnippets[activeInstallKey] || '';
+      try {
+        await navigator.clipboard.writeText(raw);
+        installCopyBtn.textContent = 'Copied!';
+        installCopyBtn.classList.add('copied');
+        setTimeout(() => {
+          installCopyBtn.textContent = 'Copy';
+          installCopyBtn.classList.remove('copied');
+        }, 2000);
+      } catch {
+        installCopyBtn.textContent = 'Copy failed';
+        setTimeout(() => { installCopyBtn.textContent = 'Copy'; }, 2000);
+      }
+    });
+
+    renderInstallSnippet('desktop');
 
     const lightbox = document.getElementById('lightbox');
     const lightboxImg = document.getElementById('lightbox-img');
