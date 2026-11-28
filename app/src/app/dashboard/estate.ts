@@ -372,3 +372,367 @@ export function kevEnrichmentSummary(
     lastError: kevStatus?.lastError || null
   };
 }
+
+/** Four-state check totals across all assessed domains for the posture ring. */
+export interface CoverageBreakdown {
+  ok: number;
+  notFound: number;
+  checkFailed: number;
+  notChecked: number;
+  total: number;
+}
+
+export function coverageBreakdown(assessments: DomainAssessment[]): CoverageBreakdown {
+  return assessments.reduce<CoverageBreakdown>(
+    (acc, a) => {
+      const c = a.coverage;
+      if (!c) {
+        return acc;
+      }
+      return {
+        ok: acc.ok + (c.ok ?? 0),
+        notFound: acc.notFound + (c.notFound ?? 0),
+        checkFailed: acc.checkFailed + (c.checkFailed ?? 0),
+        notChecked: acc.notChecked + (c.notChecked ?? 0),
+        total: acc.total + (c.total ?? 0)
+      };
+    },
+    { ok: 0, notFound: 0, checkFailed: 0, notChecked: 0, total: 0 }
+  );
+}
+
+/** Open confirmed finding counts by severity for the telemetry strip. */
+export interface SeverityBreakdown {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  info: number;
+  total: number;
+}
+
+export function severityBreakdown(findings: FindingUI[]): SeverityBreakdown {
+  const out: SeverityBreakdown = { critical: 0, high: 0, medium: 0, low: 0, info: 0, total: 0 };
+  for (const f of findings) {
+    if (f.status === 'resolved') {
+      continue;
+    }
+    out.total++;
+    switch (f.severity) {
+      case 'critical':
+        out.critical++;
+        break;
+      case 'high':
+        out.high++;
+        break;
+      case 'medium':
+        out.medium++;
+        break;
+      case 'low':
+        out.low++;
+        break;
+      default:
+        out.info++;
+        break;
+    }
+  }
+  return out;
+}
+
+export type ActionUrgency = 'urgent' | 'attention' | 'watch' | 'calm';
+export type ActionVerb = 'ACT NOW' | 'INVESTIGATE' | 'PATCH' | 'VERIFY' | 'COVERAGE' | 'REFRESH' | 'MONITOR';
+
+export interface ActionChip {
+  label?: string;
+  value: string;
+}
+
+export type ExecutiveActionTarget =
+  | { kind: 'finding'; finding: FindingUI }
+  | { kind: 'findings' }
+  | { kind: 'regressions' }
+  | { kind: 'secrets' }
+  | { kind: 'assets' }
+  | { kind: 'scope' }
+  | { kind: 'feeds' };
+
+/**
+ * One prioritised operator action derived purely from observed estate state.
+ * The top item anchors the command hero; subsequent items populate "Up next".
+ */
+export interface ExecutiveAction {
+  id: string;
+  position: number;
+  urgency: ActionUrgency;
+  verb: ActionVerb;
+  title: string;
+  summary: string;
+  chips: ActionChip[];
+  primaryCta: string;
+  secondaryCta?: string;
+  secondaryTarget?: ExecutiveActionTarget;
+  target: ExecutiveActionTarget;
+}
+
+export interface ExecutiveActionInputs {
+  assessments: DomainAssessment[];
+  findings: FindingUI[];
+  regressions: RegressionUI[];
+  verifiedSecrets: Array<{ repoUrl?: string; secretType?: string; filePath?: string }>;
+  unconfirmedCandidatesCount: number;
+  unconfirmedKevCandidatesCount: number;
+  feedStatuses: FeedStatusUI[];
+  coverageFloor?: number;
+}
+
+/**
+ * Derives a deterministic, priority-ordered action queue over observed estate
+ * evidence. Never fabricates risk scores, monetary values, or compromise
+ * probabilities, and always qualifies calm states with actual coverage.
+ */
+export function executiveActionQueue(inputs: ExecutiveActionInputs): ExecutiveAction[] {
+  const floor = inputs.coverageFloor ?? DEFAULT_COVERAGE_FLOOR;
+  const posture = headlinePosture(inputs.assessments, floor);
+  const coverage = posture.coverage;
+  const ranked = rankFindings(inputs.findings);
+  const unresolved = unresolvedAssessments(inputs.assessments);
+  const actions: Omit<ExecutiveAction, 'position'>[] = [];
+
+  // 1. Live verified secrets in public history demand immediate revocation.
+  if (inputs.verifiedSecrets.length > 0) {
+    const n = inputs.verifiedSecrets.length;
+    const repos = Array.from(
+      new Set(inputs.verifiedSecrets.map(s => s.repoUrl).filter((r): r is string => Boolean(r)))
+    );
+    const chips: ActionChip[] = repos.slice(0, 3).map(repo => ({
+      label: 'REPO',
+      value: repo.replace(/^https?:\/\//, '')
+    }));
+    if (inputs.verifiedSecrets[0]?.secretType) {
+      chips.unshift({ label: 'TYPE', value: inputs.verifiedSecrets[0].secretType });
+    }
+    actions.push({
+      id: 'verified-secrets',
+      urgency: 'urgent',
+      verb: 'ACT NOW',
+      title:
+        n === 1
+          ? '1 verified secret is live in a public repository'
+          : `${n} verified secrets are live in public repositories`,
+      summary:
+        'CheckMate confirmed active credential material in operator-declared public repository history. Revoke and rotate affected credentials before cleaning git history.',
+      chips,
+      primaryCta: 'Inspect secrets',
+      secondaryCta: 'All findings',
+      secondaryTarget: { kind: 'findings' },
+      target: { kind: 'secrets' }
+    });
+  }
+
+  // 2. Confirmed findings listed in CISA KEV (exploited in the wild).
+  const kevFindings = ranked.filter(r => r.kev);
+  if (kevFindings.length > 0) {
+    const top = kevFindings[0];
+    const n = kevFindings.length;
+    const chips: ActionChip[] = [];
+    if (top.finding.assetValue) {
+      chips.push({ label: 'ASSET', value: top.finding.assetValue });
+    }
+    if (top.finding.cveId) {
+      chips.push({ label: 'CVE', value: top.finding.cveId });
+    }
+    chips.push({ label: 'KEV', value: 'Exploited in the wild' });
+    if (top.epss > 0) {
+      chips.push({ label: 'EPSS 30D', value: `${(top.epss * 100).toFixed(1)}%` });
+    }
+    actions.push({
+      id: `kev-${top.finding.id}`,
+      urgency: 'urgent',
+      verb: 'ACT NOW',
+      title:
+        n === 1
+          ? top.finding.title
+          : `${n} KEV-listed exposures are open across your estate`,
+      summary:
+        n === 1
+          ? `Confirmed open on ${top.finding.assetValue || 'the affected asset'} and listed in CISA KEV as actively exploited in the wild.`
+          : `Top item: ${top.finding.title} on ${top.finding.assetValue || 'the affected asset'}. Confirmed open findings listed in CISA KEV take precedence over static severity.`,
+      chips,
+      primaryCta: 'Open finding',
+      secondaryCta: 'All findings',
+      secondaryTarget: { kind: 'findings' },
+      target: { kind: 'finding', finding: top.finding }
+    });
+  }
+
+  // 3. Confirmed posture regressions (something that used to be fine worsened).
+  if (inputs.regressions.length > 0) {
+    const latest = inputs.regressions
+      .slice()
+      .sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? ''))[0];
+    const n = inputs.regressions.length;
+    const attr = latest.attributeType.replace(/_/g, ' ');
+    actions.push({
+      id: `regression-${latest.id}`,
+      urgency: 'attention',
+      verb: 'INVESTIGATE',
+      title:
+        n === 1
+          ? `Confirmed ${attr} regression on ${latest.assetId}`
+          : `${n} confirmed posture regressions need investigation`,
+      summary:
+        `Tracked attribute ${attr} moved from ${latest.previousValue || 'unset'} to ${latest.currentValue || 'unset'}. Regressions are kept apart from new findings because something that used to hold has degraded.`,
+      chips: [
+        { label: 'ASSET', value: latest.assetId },
+        { label: 'PREVIOUS', value: latest.previousValue || 'unset' },
+        { label: 'CURRENT', value: latest.currentValue || 'unset' }
+      ],
+      primaryCta: 'Review regressions',
+      secondaryCta: 'View assets',
+      secondaryTarget: { kind: 'assets' },
+      target: { kind: 'regressions' }
+    });
+  }
+
+  // 4. Highest-ranked non-KEV critical or high confirmed findings.
+  const nonKevSevere = ranked.filter(r => !r.kev && (r.severity === 'critical' || r.severity === 'high'));
+  if (nonKevSevere.length > 0) {
+    const top = nonKevSevere[0];
+    const chips: ActionChip[] = [];
+    if (top.finding.assetValue) {
+      chips.push({ label: 'ASSET', value: top.finding.assetValue });
+    }
+    if (top.finding.cveId) {
+      chips.push({ label: 'CVE', value: top.finding.cveId });
+    }
+    chips.push({ label: 'SEVERITY', value: top.severity.toUpperCase() });
+    if (top.epss > 0) {
+      chips.push({ label: 'EPSS 30D', value: `${(top.epss * 100).toFixed(1)}%` });
+    }
+    actions.push({
+      id: `finding-${top.finding.id}`,
+      urgency: top.severity === 'critical' ? 'urgent' : 'attention',
+      verb: 'PATCH',
+      title: top.finding.title,
+      summary:
+        nonKevSevere.length === 1
+          ? `Confirmed ${top.severity} finding on ${top.finding.assetValue || 'the affected asset'}.`
+          : `Highest-ranked of ${nonKevSevere.length} open critical/high confirmed findings on ${top.finding.assetValue || 'the affected asset'}.`,
+      chips,
+      primaryCta: 'Open finding',
+      secondaryCta: 'All findings',
+      secondaryTarget: { kind: 'findings' },
+      target: { kind: 'finding', finding: top.finding }
+    });
+  }
+
+  // 5. Coverage below floor or inconclusive / failed checks.
+  if (!posture.available) {
+    actions.push({
+      id: 'coverage-floor',
+      urgency: 'attention',
+      verb: 'COVERAGE',
+      title:
+        posture.reason === 'nothing-assessed'
+          ? 'No domain checks have concluded yet'
+          : `Assessment coverage is below the ${Math.round(floor * 100)}% reporting floor`,
+      summary:
+        posture.reason === 'nothing-assessed'
+          ? 'Run a scan against your authorised scope to establish a measured baseline. An unassessed estate must not be read as clean.'
+          : `Only ${coverageLabel(coverage)}. ${posture.shortfall} more ${posture.shortfall === 1 ? 'check needs' : 'checks need'} to conclude before a headline control posture can be reported.`,
+      chips: [
+        { label: 'COVERAGE', value: `${coverage.concluded}/${coverage.applicable}` },
+        ...(coverage.checkFailed > 0 ? [{ label: 'COULD NOT TELL', value: String(coverage.checkFailed) }] : []),
+        ...(coverage.notChecked > 0 ? [{ label: 'NOT CHECKED', value: String(coverage.notChecked) }] : [])
+      ],
+      primaryCta: 'Review assets',
+      secondaryCta: 'Profiles & scope',
+      secondaryTarget: { kind: 'scope' },
+      target: { kind: 'assets' }
+    });
+  } else if (coverage.checkFailed > 0 || unresolved.length > 0) {
+    actions.push({
+      id: 'coverage-gaps',
+      urgency: 'watch',
+      verb: 'COVERAGE',
+      title:
+        coverage.checkFailed > 0
+          ? `${coverage.checkFailed} assessment ${coverage.checkFailed === 1 ? 'check' : 'checks'} could not conclude`
+          : `${unresolved.length} domain ${unresolved.length === 1 ? 'assessment' : 'assessments'} did not finish cleanly`,
+      summary:
+        'Inconclusive checks represent blind spots rather than passes. Re-run assessment or review network reachability for the affected domains.',
+      chips: [
+        { label: 'ASSESSED', value: `${coverage.concluded}/${coverage.applicable}` },
+        ...(coverage.checkFailed > 0 ? [{ label: 'COULD NOT TELL', value: String(coverage.checkFailed) }] : []),
+        ...(unresolved[0] ? [{ label: 'DOMAIN', value: unresolved[0].domain }] : [])
+      ],
+      primaryCta: 'Review assets',
+      target: { kind: 'assets' }
+    });
+  }
+
+  // 6. Unconfirmed KEV-listed software candidates (explicitly labelled unconfirmed).
+  if (inputs.unconfirmedKevCandidatesCount > 0) {
+    const n = inputs.unconfirmedKevCandidatesCount;
+    actions.push({
+      id: 'unconfirmed-kev-candidates',
+      urgency: 'watch',
+      verb: 'VERIFY',
+      title: `${n} unconfirmed KEV-listed software ${n === 1 ? 'candidate' : 'candidates'}`,
+      summary:
+        'Version-matched from observed software banners against NVD and present in CISA KEV. Excluded from confirmed exposure until verified on the target.',
+      chips: [
+        { label: 'TOTAL CANDIDATES', value: String(inputs.unconfirmedCandidatesCount) },
+        { label: 'STATUS', value: 'Unconfirmed' }
+      ],
+      primaryCta: 'Review candidates',
+      target: { kind: 'findings' }
+    });
+  }
+
+  // 7. Stale or missing external vulnerability catalogues.
+  const staleFeeds = inputs.feedStatuses.filter(s => s.stale || !s.snapshot);
+  if (inputs.feedStatuses.length > 0 && staleFeeds.length > 0) {
+    actions.push({
+      id: 'feed-refresh',
+      urgency: 'watch',
+      verb: 'REFRESH',
+      title:
+        staleFeeds.length === inputs.feedStatuses.length
+          ? 'External vulnerability catalogues have not been refreshed'
+          : `${staleFeeds.length} vulnerability ${staleFeeds.length === 1 ? 'catalogue needs' : 'catalogues need'} refresh`,
+      summary:
+        'CISA KEV, EPSS, and NVD catalogues enrich confirmed findings deterministically. Refresh catalogues so priority ordering reflects current exploitation status.',
+      chips: staleFeeds.slice(0, 3).map(f => ({
+        label: f.feed.toUpperCase(),
+        value: f.snapshot ? 'Stale' : 'Not retrieved'
+      })),
+      primaryCta: 'Refresh catalogues',
+      target: { kind: 'feeds' }
+    });
+  }
+
+  // 8. Calm state when assessed above floor and no urgent/attention items exist.
+  if (actions.length === 0) {
+    actions.push({
+      id: 'estate-monitored',
+      urgency: 'calm',
+      verb: 'MONITOR',
+      title: 'No open confirmed exposures across assessed controls',
+      summary: `Measured across ${coverageLabel(coverage)}. Anything not checked or inconclusive is outside this statement and remains visible in the coverage ring.`,
+      chips: [
+        { label: 'COVERAGE', value: `${coverage.concluded}/${coverage.applicable}` },
+        ...(posture.available ? [{ label: 'SOUND', value: `${posture.score}%` }] : [])
+      ],
+      primaryCta: 'View assets',
+      secondaryCta: 'All findings',
+      secondaryTarget: { kind: 'findings' },
+      target: { kind: 'assets' }
+    });
+  }
+
+  return actions.map((action, index) => ({
+    ...action,
+    position: index + 1
+  }));
+}

@@ -34,6 +34,7 @@ export class HeaderComponent {
    * claim, unchanged, across every release after the one it was typed in.
    */
   engineVersion = this.wailsIpc.engineVersion;
+  visibleUpdate = this.wailsIpc.visibleUpdate;
 
   scanStatusMessage = this.wailsIpc.scanStatusMessage;
   scanStatusTone = this.wailsIpc.scanStatusTone;
@@ -124,6 +125,10 @@ export class HeaderComponent {
   /** Dismisses the status line. */
   dismissStatus() {
     this.wailsIpc.scanStatusMessage.set('');
+  }
+
+  dismissUpdate() {
+    this.wailsIpc.dismissUpdateNotice();
   }
 
   onProfileSelected(profileId: string) {

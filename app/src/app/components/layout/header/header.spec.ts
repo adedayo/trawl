@@ -358,4 +358,47 @@ describe('Header', () => {
     expect(ipc.activeTab()).toBe('findings');
     window.history.replaceState(null, '', window.location.pathname);
   });
+
+  describe('update available notice', () => {
+    afterEach(() => {
+      localStorage.removeItem('trawl_dismissed_update_version');
+    });
+
+    it('renders the update notice when a newer release is available and dismisses per version', async () => {
+      ipc.dismissedUpdateVersion.set('');
+      ipc.updateStatus.set({
+        currentVersion: 'v0.4.1',
+        latestVersion: 'v0.4.2',
+        updateAvailable: true,
+        releaseUrl: 'https://github.com/adedayo/trawl/releases/tag/v0.4.2'
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const banner = el.querySelector('[data-testid="update-available-banner"]');
+      expect(banner?.textContent).toContain('Trawl v0.4.2 is available');
+      expect(banner?.textContent).toContain('v0.4.1');
+      const link = banner?.querySelector('a') as HTMLAnchorElement | null;
+      expect(link?.getAttribute('href')).toBe('https://github.com/adedayo/trawl/releases/tag/v0.4.2');
+
+      component.dismissUpdate();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(el.querySelector('[data-testid="update-available-banner"]')).toBeNull();
+
+      // Reappears when an even newer version ships.
+      ipc.updateStatus.set({
+        currentVersion: 'v0.4.1',
+        latestVersion: 'v0.5.0',
+        updateAvailable: true,
+        releaseUrl: 'https://github.com/adedayo/trawl/releases/tag/v0.5.0'
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(el.querySelector('[data-testid="update-available-banner"]')?.textContent).toContain('Trawl v0.5.0 is available');
+    });
+  });
 });

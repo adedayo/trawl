@@ -444,4 +444,70 @@ describe('ExecutiveComponent', () => {
       ).toEqual([]);
     });
   });
+
+  describe('priority action hero and up-next queue', () => {
+    it('elevates a KEV-listed confirmed exposure to Priority Action #1 and places regressions in Up next', async () => {
+      ipc.assessments.set([
+        assessment({
+          domain: 'api.example.com',
+          coverage: { total: 10, ok: 7, notFound: 1, notChecked: 1, checkFailed: 1 }
+        } as unknown as Partial<DomainAssessment>)
+      ]);
+      ipc.findings.set([
+        {
+          id: 'scan:kev-1',
+          assetId: 'a-1',
+          assetValue: 'api.example.com',
+          title: 'HTTP/2 Rapid Reset Vulnerability',
+          cveId: 'CVE-2023-44487',
+          severity: 'high',
+          status: 'open',
+          kev: true,
+          epssScore: 0.892
+        } as unknown as never
+      ]);
+      ipc.regressions.set([
+        {
+          id: 'reg-1',
+          assetId: 'api.example.com',
+          attributeType: 'dmarc_policy',
+          previousValue: 'reject',
+          currentValue: 'none',
+          consecutiveFails: 2,
+          confirmedAt: new Date().toISOString()
+        }
+      ]);
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const hero = el.querySelector('[data-testid="priority-action-hero"]');
+      const upNext = el.querySelector('[data-testid="up-next-queue"]');
+
+      expect(hero?.textContent).toContain('PRIORITY ACTION · ACT NOW · 1 OF');
+      expect(hero?.textContent).toContain('HTTP/2 Rapid Reset Vulnerability');
+      expect(hero?.textContent).toContain('CVE-2023-44487');
+      expect(upNext?.textContent).toContain('Up next');
+      expect(upNext?.textContent).toContain('INVESTIGATE');
+      expect(upNext?.textContent).toContain('dmarc policy');
+    });
+
+    it('qualifies the calm priority action with actual coverage when no open exposures exist', async () => {
+      ipc.assessments.set([
+        assessment({
+          coverage: { total: 10, ok: 8, notFound: 0, notChecked: 2, checkFailed: 0 }
+        } as unknown as Partial<DomainAssessment>)
+      ]);
+      ipc.findings.set([]);
+      ipc.regressions.set([]);
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const hero = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="priority-action-hero"]');
+      expect(hero?.textContent).toContain('No open confirmed exposures across assessed controls');
+      expect(hero?.textContent).toContain('80% assessed (8/10 checks)');
+    });
+  });
 });

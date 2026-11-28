@@ -25,6 +25,7 @@ import (
 // empty string is a decision someone has to write down, not a default.
 var wailsMethodRoutes = map[string]string{
 	"GetVersion":                     "GET /api/v1/version",
+	"CheckForUpdate":                 "GET /api/v1/update",
 	"GetProfiles":                    "GET /api/v1/profiles",
 	"GetProfile":                     "GET /api/v1/profiles/{id}",
 	"CreateProfile":                  "POST /api/v1/profiles",

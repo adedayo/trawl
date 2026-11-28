@@ -485,11 +485,11 @@
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#tour">See Trawl in Action</a>
-          <a class="btn btn-secondary" href="#get-started">Get Started Free</a>
+          <a class="btn btn-secondary" href="#get-started">Get Started</a>
         </div>
         <div class="hero-meta">
           <span><strong>Private by design</strong> · runs inside your own environment</span>
-          <span><strong>No vendor lock-in</strong> · free, open-source, no per-asset fees</span>
+          <span><strong>Open source</strong> · Apache 2.0 licensed, no per-asset fees</span>
           <span><strong>Safe to operate</strong> · non-destructive and strictly scope-bound</span>
         </div>
 
@@ -505,7 +505,7 @@
           <img
             id="hero-img"
             src="screenshots/executive.png"
-            alt="Trawl Executive View showing assessed control posture, four-state coverage bar, actively exploited findings, regressions, and prioritised actions"
+            alt="Trawl Executive View showing Priority Action hero, four-state assessment coverage ring, Up next action queue, actively exploited findings, and regressions"
             data-lightbox="screenshots/executive.png"
           />
         </div>
@@ -566,11 +566,11 @@
             </p>
           </article>
           <article class="card">
-            <div class="card-kicker">6. Sovereign &amp; Zero-Friction</div>
-            <h3>Your attack surface stays yours</h3>
+            <div class="card-kicker">6. Multi-Estate Scan Profiles</div>
+            <h3>Track separate attack surfaces cleanly</h3>
             <p>
-              No third-party SaaS holds a map of your vulnerabilities. Deploy on a single workstation for an immediate
-              review or run continuously inside your own environment at zero licensing cost.
+              Organise subsidiaries, environments, or client estates into isolated scan profiles, each with its own
+              signed scope authorisation, scan capabilities, inventory, and history in one sovereign deployment.
             </p>
           </article>
         </div>
@@ -590,6 +590,7 @@
 
         <div class="tour-tabs" role="tablist" aria-label="Trawl dashboard views">
           <button class="tour-tab" role="tab" aria-selected="true" data-key="executive">Executive View</button>
+          <button class="tour-tab" role="tab" aria-selected="false" data-key="profiles">Scan Profiles &amp; Scope</button>
           <button class="tour-tab" role="tab" aria-selected="false" data-key="overview">Trends &amp; Changes</button>
           <button class="tour-tab" role="tab" aria-selected="false" data-key="findings">Prioritised Findings</button>
           <button class="tour-tab" role="tab" aria-selected="false" data-key="detail">Plain-English Briefing</button>
@@ -613,10 +614,10 @@
           />
           <div class="tour-caption">
             <div>
-              <h3 id="tour-title">Executive View - Clear posture without made-up risk scores</h3>
+              <h3 id="tour-title">Executive View - Priority action first, honest coverage beside it</h3>
               <p id="tour-desc">
-                See what is reachable, how much of your estate was actually assessed, what is actively exploited in the
-                wild, what regressed since the last check, and what deserves attention first.
+                Highlights the single highest-priority action with observed evidence chips, pairs it with a four-state
+                assessment coverage ring, and ranks follow-up actions, regressions, and domain coverage below.
               </p>
             </div>
           </div>
@@ -693,7 +694,7 @@
 
         <div class="cta-box">
           <p>
-            <strong>Ready to see your organisation from the outside?</strong> Trawl is free, open-source, and
+            <strong>Ready to see your organisation from the outside?</strong> Trawl is Apache 2.0 open source and
             independently verifiable from source.
           </p>
           <div class="cta-actions">
@@ -730,9 +731,16 @@
       executive: {
         bar: 'Trawl · Executive View',
         src: 'screenshots/executive.png',
-        alt: 'Trawl Executive View showing posture, coverage, actively exploited findings, and regressions',
-        title: 'Executive View - Clear posture without made-up risk scores',
-        desc: 'See what is reachable, how much of your estate was actually assessed, what is actively exploited in the wild, what regressed since the last check, and what deserves attention first.'
+        alt: 'Trawl Executive View showing Priority Action hero, four-state coverage ring, Up next queue, actively exploited findings, and regressions',
+        title: 'Executive View - Priority action first, honest coverage beside it',
+        desc: 'Highlights the single highest-priority action with observed evidence chips, pairs it with a four-state assessment coverage ring, and ranks follow-up actions, regressions, and domain coverage below.'
+      },
+      profiles: {
+        bar: 'Trawl · Scan Profiles & Target Scope Authorisation',
+        src: 'screenshots/profiles.png',
+        alt: 'Trawl Profiles and Scope tab showing multiple isolated attack-surface scan profiles, per-profile scan configuration toggles, and signed scope authorisation',
+        title: 'Scan Profiles - Separate attack surfaces with independent scope and scan settings',
+        desc: 'Track multiple estates such as subsidiaries, staging perimeters, or client reviews in one database. Every profile holds its own fail-closed scope signature, capability toggles, findings, and scan history.'
       },
       overview: {
         bar: 'Trawl · Trends & Since-Last-Scan Changes',

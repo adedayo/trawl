@@ -3,13 +3,17 @@ import { CommonModule } from '@angular/common';
 import { WailsIpcService } from '../../../wails-ipc.service';
 import { findingKeyForFinding } from '../../../dashboard/findings';
 import {
+  coverageBreakdown,
   coverageLabel,
   DEFAULT_COVERAGE_FLOOR,
   estateCoverage,
+  ExecutiveActionTarget,
+  executiveActionQueue,
   headlinePosture,
   isSnapshotStale,
   kevEnrichmentSummary,
   rankFindings,
+  severityBreakdown,
   unresolvedAssessments,
   withheldChecks
 } from '../../../dashboard/estate';
@@ -82,7 +86,139 @@ export class ExecutiveComponent {
 
   readonly coverage = computed(() => estateCoverage(this.assessments()));
 
+  readonly breakdown = computed(() => coverageBreakdown(this.assessments()));
+
+  readonly severity = computed(() => severityBreakdown(this.findings()));
+
+  readonly activeProfileName = this.wailsIpc.activeProfileName;
+
+  /**
+   * Four-state SVG donut ring segments around a circle of r = 42
+   * (circumference ≈ 263.89). Each state gets its own distinct colour so
+   * "could not tell" and "not checked" are always visually unmistakable.
+   */
+  readonly donutCircumference = 2 * Math.PI * 42;
+
+  readonly donutSegments = computed(() => {
+    const b = this.breakdown();
+    const C = this.donutCircumference;
+    if (b.total === 0) {
+      return {
+        ok: { len: 0, offset: 0 },
+        notFound: { len: 0, offset: 0 },
+        checkFailed: { len: 0, offset: 0 },
+        notChecked: { len: C, offset: 0 }
+      };
+    }
+    const okLen = (b.ok / b.total) * C;
+    const nfLen = (b.notFound / b.total) * C;
+    const cfLen = (b.checkFailed / b.total) * C;
+    const ncLen = Math.max(0, C - okLen - nfLen - cfLen);
+    return {
+      ok: { len: okLen, offset: 0 },
+      notFound: { len: nfLen, offset: -okLen },
+      checkFailed: { len: cfLen, offset: -(okLen + nfLen) },
+      notChecked: { len: ncLen, offset: -(okLen + nfLen + cfLen) }
+    };
+  });
+
   readonly coverageText = computed(() => coverageLabel(this.coverage()));
+
+  readonly actionQueue = computed(() =>
+    executiveActionQueue({
+      assessments: this.assessments(),
+      findings: this.findings(),
+      regressions: this.recentRegressions(),
+      verifiedSecrets: this.secretFindings().filter(s => s.verified),
+      unconfirmedCandidatesCount: this.unconfirmedCandidates().length,
+      unconfirmedKevCandidatesCount: this.unconfirmedKevCandidates(),
+      feedStatuses: this.wailsIpc.feedStatuses(),
+      coverageFloor: this.coverageFloor()
+    })
+  );
+
+  readonly primaryAction = computed(() => this.actionQueue()[0] ?? null);
+
+  readonly upNextActions = computed(() => this.actionQueue().slice(1, 5));
+
+  readonly healthyCatalogues = computed(
+    () => this.feedRows().filter(r => r.hasSnapshot && !r.stale && !r.error).length
+  );
+
+  readonly lastScanAt = computed(
+    () =>
+      this.wailsIpc.scanRuns()[0]?.finishedAt ??
+      this.wailsIpc.activeProfile()?.lastScanAt ??
+      null
+  );
+
+  readonly postureVerdict = computed(() => {
+    const p = this.posture();
+    const top = this.primaryAction();
+    if (top?.urgency === 'urgent') {
+      return { label: 'Action needed', tone: 'rose' as const };
+    }
+    if (!p.available) {
+      return {
+        label: p.reason === 'nothing-assessed' ? 'Not assessed' : 'Below floor',
+        tone: 'amber' as const
+      };
+    }
+    if (this.recentRegressions().length > 0 || p.band === 'weak') {
+      return { label: 'Needs attention', tone: 'amber' as const };
+    }
+    if (p.band === 'adequate') {
+      return { label: 'Adequate', tone: 'amber' as const };
+    }
+    return { label: 'Strong', tone: 'emerald' as const };
+  });
+
+  readonly domainCards = computed(() =>
+    this.assessments()
+      .slice()
+      .sort((a, b) => a.domain.localeCompare(b.domain))
+      .map(a => {
+        const c = a.coverage;
+        const total = c?.total ?? 0;
+        const ok = c?.ok ?? 0;
+        const notFound = c?.notFound ?? 0;
+        const checkFailed = c?.checkFailed ?? 0;
+        const notChecked = c?.notChecked ?? 0;
+        const concluded = ok + notFound;
+        const pct = total > 0 ? Math.round((concluded / total) * 100) : 0;
+        let statusTone: 'rose' | 'amber' | 'emerald' | 'slate' = 'slate';
+        let statusLabel = 'Not assessed';
+        if (a.outcome && a.outcome !== 'completed') {
+          statusTone = 'amber';
+          statusLabel = a.outcome;
+        } else if (concluded === 0) {
+          statusTone = 'slate';
+          statusLabel = 'Not checked';
+        } else if (notFound > 0) {
+          statusTone = 'rose';
+          statusLabel = `${notFound} adverse`;
+        } else if (checkFailed > 0 || notChecked > 0) {
+          statusTone = 'amber';
+          statusLabel = `${pct}% assessed`;
+        } else {
+          statusTone = 'emerald';
+          statusLabel = 'Assessed';
+        }
+        return {
+          domain: a.domain,
+          total,
+          ok,
+          notFound,
+          checkFailed,
+          notChecked,
+          concluded,
+          pct,
+          statusTone,
+          statusLabel,
+          assessedAt: a.assessedAt ?? null
+        };
+      })
+  );
 
   readonly ranked = computed(() => rankFindings(this.findings()));
 
@@ -227,6 +363,38 @@ export class ExecutiveComponent {
 
   goToSecrets(): void {
     this.wailsIpc.activeTab.set('secrets');
+  }
+
+  runAction(target: ExecutiveActionTarget): void {
+    switch (target.kind) {
+      case 'finding':
+        this.openRankedFinding(target.finding);
+        break;
+      case 'findings':
+        this.goToFindings();
+        break;
+      case 'regressions': {
+        const el = typeof document !== 'undefined' ? document.getElementById('executive-regressions') : null;
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          this.goToEmail();
+        }
+        break;
+      }
+      case 'secrets':
+        this.goToSecrets();
+        break;
+      case 'assets':
+        this.goToAssets();
+        break;
+      case 'scope':
+        this.goToScope();
+        break;
+      case 'feeds':
+        this.refreshFeeds();
+        break;
+    }
   }
 
   /** A relative time for the freshness line, so staleness is legible at a glance. */

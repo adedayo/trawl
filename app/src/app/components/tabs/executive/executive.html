@@ -2,93 +2,100 @@
 
 <div class="space-y-6">
 
-  <!-- ── Masthead ───────────────────────────────────────────────────────── -->
-  <div
-    [class]="dark
-      ? 'relative overflow-hidden rounded-2xl bg-slate-900 border border-slate-800 p-6 md:p-8 shadow-xl'
-      : 'relative overflow-hidden rounded-2xl bg-white border border-slate-200 p-6 md:p-8 shadow-sm'">
-    <div class="absolute -right-24 -top-24 w-80 h-80 rounded-full blur-3xl pointer-events-none"
-      [class]="dark ? 'bg-sky-500/10' : 'bg-sky-500/5'"></div>
-
-    <div class="relative z-10 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
-      <div class="max-w-2xl">
-        <span
-          [class]="dark
-            ? 'inline-block px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest rounded-full bg-sky-950 text-sky-400 border border-sky-900'
-            : 'inline-block px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest rounded-full bg-sky-50 text-sky-700 border border-sky-200'">
-          Executive view
+  <!-- ── Command Bar (compact Sightline-inspired header strip) ─────────── -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <div class="flex items-center gap-2">
+        <span [class]="dark
+          ? 'text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-400'
+          : 'text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-700'">
+          Executive view · {{ activeProfileName() }}
         </span>
-        <h1 [class]="dark
-          ? 'text-2xl md:text-3xl font-extrabold tracking-tight text-slate-50 mt-3'
-          : 'text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 mt-3'">
-          External attack surface
-        </h1>
-        <p [class]="dark ? 'text-sm text-slate-400 mt-2' : 'text-sm text-slate-600 mt-2'">
-          What is reachable from the internet, how much of it has actually been
-          assessed, what became worse, and what to deal with first.
-        </p>
+      </div>
+      <h1 [class]="dark
+        ? 'text-2xl md:text-[26px] font-extrabold tracking-tight text-slate-50 mt-0.5'
+        : 'text-2xl md:text-[26px] font-extrabold tracking-tight text-slate-900 mt-0.5'">
+        External attack surface
+      </h1>
+      <p [class]="dark ? 'text-xs text-slate-400 mt-0.5' : 'text-xs text-slate-500 mt-0.5'">
+        Observed exposure, assessment coverage, confirmed regressions, and priority actions.
+      </p>
+    </div>
+
+    <!-- Live telemetry pills (Sightline top-right status chips) -->
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div [class]="dark
+        ? 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs shadow-sm'
+        : 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200/90 text-xs shadow-xs'">
+        <span aria-hidden="true"
+          [class]="healthyCatalogues() === 3
+            ? (dark ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-emerald-500')
+            : (dark ? 'w-2 h-2 rounded-full bg-amber-400' : 'w-2 h-2 rounded-full bg-amber-500')"></span>
+        <span [class]="dark ? 'font-medium text-slate-200' : 'font-medium text-slate-700'">
+          Catalogues {{ healthyCatalogues() }}/3
+        </span>
       </div>
 
-      <!-- Freshness. A dashboard that stops updating without saying so leaves
-           the operator believing something about freshness that is not true. -->
-      <div class="flex flex-col gap-2 shrink-0">
-        <div class="flex items-center gap-2">
-          <span aria-hidden="true"
-            [class]="streamHealthy()
-              ? (dark ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-emerald-500')
-              : (dark ? 'w-2 h-2 rounded-full bg-amber-400' : 'w-2 h-2 rounded-full bg-amber-500')"></span>
-          <span [class]="dark ? 'text-xs font-semibold text-slate-300' : 'text-xs font-semibold text-slate-700'">
-            {{ streamHealthy() ? 'Live' : 'Not live - reconnecting' }}
-          </span>
-        </div>
-        <span [class]="dark ? 'text-[11px] text-slate-500 font-mono' : 'text-[11px] text-slate-500 font-mono'">
-          Updated {{ relativeTime(lastUpdatedAt()) }}
+      <div [class]="dark
+        ? 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs shadow-sm'
+        : 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200/90 text-xs shadow-xs'">
+        <span aria-hidden="true"
+          [class]="streamHealthy()
+            ? (dark ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-emerald-500')
+            : (dark ? 'w-2 h-2 rounded-full bg-amber-400' : 'w-2 h-2 rounded-full bg-amber-500')"></span>
+        <span [class]="dark ? 'font-medium text-slate-200' : 'font-medium text-slate-700'">
+          {{ streamHealthy() ? 'Live' : 'Not live - reconnecting' }}
         </span>
-        @if (!streamHealthy()) {
-          <span [class]="dark ? 'text-[11px] text-amber-400 max-w-[16rem]' : 'text-[11px] text-amber-700 max-w-[16rem]'">
-            Figures below may be out of date.
-          </span>
-        }
+        <span [class]="dark ? 'text-[11px] text-slate-500 font-mono' : 'text-[11px] text-slate-400 font-mono'">
+          · Updated {{ relativeTime(lastUpdatedAt()) }}
+        </span>
       </div>
     </div>
   </div>
+
+  @if (!streamHealthy()) {
+    <div role="status"
+      [class]="dark
+        ? 'rounded-xl border border-amber-900/80 bg-amber-950/35 px-4 py-2.5 text-xs text-amber-300 flex items-center gap-2'
+        : 'rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center gap-2'">
+      <span aria-hidden="true">⚠</span>
+      <span>Live stream disconnected. Figures below may be out of date.</span>
+    </div>
+  }
 
   <!-- ── Not authorised ─────────────────────────────────────────────────── -->
   @if (!isAuthorized()) {
     <div
       [class]="dark
-        ? 'rounded-xl border border-amber-900 bg-amber-950/40 p-5 flex items-start gap-3'
-        : 'rounded-xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3'">
-      <span aria-hidden="true" class="text-lg leading-none mt-0.5">⚠</span>
-      <div>
-        <p [class]="dark ? 'text-sm font-bold text-amber-300' : 'text-sm font-bold text-amber-900'">
-          Scope authorisation is unsigned
-        </p>
-        <p [class]="dark ? 'text-xs text-amber-200/80 mt-1' : 'text-xs text-amber-800 mt-1'">
-          Nothing will be assessed until the authorisation is signed. Any figures
-          shown below describe an estate that is not being monitored.
-        </p>
-        <button type="button" (click)="goToScope()"
-          [class]="dark
-            ? 'mt-3 px-3 py-1.5 rounded-lg bg-amber-400 text-amber-950 text-xs font-bold hover:bg-amber-300'
-            : 'mt-3 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700'">
-          Review scope
-        </button>
+        ? 'rounded-2xl border border-amber-900 bg-amber-950/40 p-5 flex items-start justify-between gap-4 flex-wrap'
+        : 'rounded-2xl border border-amber-200 bg-amber-50/90 p-5 flex items-start justify-between gap-4 flex-wrap shadow-xs'">
+      <div class="flex items-start gap-3">
+        <span aria-hidden="true" class="text-lg leading-none mt-0.5">⚠</span>
+        <div>
+          <p [class]="dark ? 'text-sm font-bold text-amber-300' : 'text-sm font-bold text-amber-900'">
+            Scope authorisation is unsigned
+          </p>
+          <p [class]="dark ? 'text-xs text-amber-200/80 mt-1' : 'text-xs text-amber-800 mt-1'">
+            Nothing will be assessed until the authorisation is signed. Any figures
+            shown below describe an estate that is not being monitored.
+          </p>
+        </div>
       </div>
+      <button type="button" (click)="goToScope()"
+        [class]="dark
+          ? 'px-3.5 py-2 rounded-lg bg-amber-400 text-amber-950 text-xs font-bold hover:bg-amber-300 transition shrink-0'
+          : 'px-3.5 py-2 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition shrink-0'">
+        Review scope
+      </button>
     </div>
   }
 
-  <!-- ── Load failure ───────────────────────────────────────────────────
-       Distinct from both empty states. "We could not read the store" and
-       "the store says nothing is wrong" are opposite claims, and they must
-       never share a rendering. Shown above whatever data did arrive, since a
-       partial load is still worth reading provided its incompleteness is
-       stated. -->
+  <!-- ── Load failure ─────────────────────────────────────────────────── -->
   @if (hasLoadError()) {
     <div role="alert"
       [class]="dark
-        ? 'rounded-xl border border-rose-900 bg-rose-950/40 p-5 flex items-start gap-3'
-        : 'rounded-xl border border-rose-200 bg-rose-50 p-5 flex items-start gap-3'">
+        ? 'rounded-2xl border border-rose-900 bg-rose-950/40 p-5 flex items-start gap-3'
+        : 'rounded-2xl border border-rose-200 bg-rose-50 p-5 flex items-start gap-3 shadow-xs'">
       <span aria-hidden="true" class="text-lg leading-none mt-0.5">⚠</span>
       <div>
         <p [class]="dark ? 'text-sm font-bold text-rose-300' : 'text-sm font-bold text-rose-900'">
@@ -102,248 +109,524 @@
     </div>
   }
 
-  <!-- ── First load ─────────────────────────────────────────────────────
-       Skeletons only before the store has ever been read. They stand for "we
-       do not know yet", which is neither an estate nor an empty one. -->
+  <!-- ── First load skeletons ─────────────────────────────────────────── -->
   @if (isLoading()) {
     <div aria-busy="true" aria-live="polite" class="space-y-5">
       <span class="sr-only">Loading the estate…</span>
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        @for (block of [1, 2, 3]; track block) {
-          <div aria-hidden="true"
-            [class]="dark
-              ? 'rounded-2xl bg-slate-900 border border-slate-800 p-6 h-48 animate-pulse'
-              : 'rounded-2xl bg-white border border-slate-200 p-6 h-48 animate-pulse'">
-            <div [class]="dark ? 'h-3 w-28 rounded bg-slate-800' : 'h-3 w-28 rounded bg-slate-200'"></div>
-            <div [class]="dark ? 'h-10 w-24 rounded bg-slate-800 mt-5' : 'h-10 w-24 rounded bg-slate-200 mt-5'"></div>
-            <div [class]="dark ? 'h-2 w-full rounded bg-slate-800 mt-6' : 'h-2 w-full rounded bg-slate-200 mt-6'"></div>
-          </div>
-        }
-      </div>
-      <div
-        [class]="dark
-          ? 'rounded-2xl bg-slate-900 border border-slate-800 p-6 h-56 animate-pulse'
-          : 'rounded-2xl bg-white border border-slate-200 p-6 h-56 animate-pulse'"
-        aria-hidden="true">
-        <div [class]="dark ? 'h-3 w-40 rounded bg-slate-800' : 'h-3 w-40 rounded bg-slate-200'"></div>
-        @for (row of [1, 2, 3, 4]; track row) {
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div aria-hidden="true"
+          [class]="dark
+            ? 'lg:col-span-8 rounded-2xl bg-slate-900 border border-slate-800 p-7 h-64 animate-pulse'
+            : 'lg:col-span-8 rounded-2xl bg-white border border-slate-200 p-7 h-64 animate-pulse'">
+          <div [class]="dark ? 'h-3 w-40 rounded bg-slate-800' : 'h-3 w-40 rounded bg-slate-200'"></div>
+          <div [class]="dark ? 'h-9 w-80 rounded bg-slate-800 mt-5' : 'h-9 w-80 rounded bg-slate-200 mt-5'"></div>
           <div [class]="dark ? 'h-3 w-full rounded bg-slate-800 mt-5' : 'h-3 w-full rounded bg-slate-200 mt-5'"></div>
+          <div [class]="dark ? 'h-9 w-36 rounded-lg bg-slate-800 mt-8' : 'h-9 w-36 rounded-lg bg-slate-200 mt-8'"></div>
+        </div>
+        <div aria-hidden="true"
+          [class]="dark
+            ? 'lg:col-span-4 rounded-2xl bg-slate-900 border border-slate-800 p-6 h-64 animate-pulse'
+            : 'lg:col-span-4 rounded-2xl bg-white border border-slate-200 p-6 h-64 animate-pulse'">
+          <div [class]="dark ? 'h-3 w-28 rounded bg-slate-800' : 'h-3 w-28 rounded bg-slate-200'"></div>
+          <div [class]="dark ? 'h-24 w-24 rounded-full bg-slate-800 mt-6' : 'h-24 w-24 rounded-full bg-slate-200 mt-6'"></div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-hidden="true">
+        @for (block of [1, 2, 3, 4]; track block) {
+          <div [class]="dark
+            ? 'rounded-2xl bg-slate-900 border border-slate-800 p-5 h-32 animate-pulse'
+            : 'rounded-2xl bg-white border border-slate-200 p-5 h-32 animate-pulse'">
+            <div [class]="dark ? 'h-2.5 w-24 rounded bg-slate-800' : 'h-2.5 w-24 rounded bg-slate-200'"></div>
+            <div [class]="dark ? 'h-8 w-16 rounded bg-slate-800 mt-4' : 'h-8 w-16 rounded bg-slate-200 mt-4'"></div>
+          </div>
         }
       </div>
     </div>
   } @else if (!hasEstate()) {
     <div
       [class]="dark
-        ? 'rounded-2xl border border-dashed border-slate-700 p-12 text-center'
-        : 'rounded-2xl border border-dashed border-slate-300 p-12 text-center'">
-      <p [class]="dark ? 'text-base font-semibold text-slate-300' : 'text-base font-semibold text-slate-700'">
+        ? 'rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-12 text-center'
+        : 'rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-xs'">
+      <p [class]="dark ? 'text-base font-semibold text-slate-200' : 'text-base font-semibold text-slate-800'">
         No estate discovered yet
       </p>
-      <p [class]="dark ? 'text-sm text-slate-500 mt-2 max-w-md mx-auto' : 'text-sm text-slate-600 mt-2 max-w-md mx-auto'">
+      <p [class]="dark ? 'text-sm text-slate-400 mt-2 max-w-md mx-auto' : 'text-sm text-slate-600 mt-2 max-w-md mx-auto'">
         Add a domain to the authorised scope and run a scan. Until then there is
         nothing to report - which is not the same as nothing being wrong.
       </p>
       <button type="button" (click)="goToScope()"
         [class]="dark
-          ? 'mt-4 px-4 py-2 rounded-lg bg-sky-500 text-white text-sm font-bold hover:bg-sky-400'
-          : 'mt-4 px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-bold hover:bg-sky-700'">
+          ? 'mt-5 px-4 py-2 rounded-lg bg-cyan-500 text-slate-950 text-xs font-bold hover:bg-cyan-400 transition'
+          : 'mt-5 px-4 py-2 rounded-lg bg-cyan-600 text-white text-xs font-bold hover:bg-cyan-700 transition shadow-xs'">
         Set up scope
       </button>
     </div>
   } @else {
 
-    <!-- ── Headline posture + coverage ───────────────────────────────────── -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <!-- ── BAND 1: Sightline Two-Column Hero (Priority Action + Posture Ring) ─ -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
 
-      <!-- The figure and its coverage are one element by construction. A
-           number travels; a caveat beside it does not. -->
-      <div
-        [class]="dark
-          ? 'lg:col-span-1 rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-lg flex flex-col'
-          : 'lg:col-span-1 rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col'">
-        <h2 [class]="dark
-          ? 'text-[11px] font-bold uppercase tracking-widest text-slate-400'
-          : 'text-[11px] font-bold uppercase tracking-widest text-slate-500'">
-          Assessed control posture
-        </h2>
+      <!-- Left cols: Priority Action Hero Card -->
+      @if (primaryAction(); as hero) {
+        <section data-testid="priority-action-hero"
+          [class]="hero.urgency === 'urgent'
+            ? (dark
+                ? 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-rose-800/70 bg-gradient-to-br from-rose-950/60 via-slate-900 to-slate-900 shadow-xl flex flex-col'
+                : 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-rose-200/90 bg-gradient-to-br from-rose-50/90 via-rose-50/25 to-white shadow-[0_1px_3px_rgba(15,23,42,0.05),0_14px_34px_-12px_rgba(225,29,72,0.16)] flex flex-col')
+            : hero.urgency === 'attention'
+              ? (dark
+                  ? 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-amber-800/70 bg-gradient-to-br from-amber-950/50 via-slate-900 to-slate-900 shadow-xl flex flex-col'
+                  : 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-amber-50/25 to-white shadow-[0_1px_3px_rgba(15,23,42,0.05),0_14px_34px_-12px_rgba(217,119,6,0.14)] flex flex-col')
+              : hero.urgency === 'watch'
+                ? (dark
+                    ? 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-violet-800/70 bg-gradient-to-br from-violet-950/45 via-slate-900 to-slate-900 shadow-xl flex flex-col'
+                    : 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-violet-200/90 bg-gradient-to-br from-violet-50/85 via-violet-50/20 to-white shadow-[0_1px_3px_rgba(15,23,42,0.05),0_14px_34px_-12px_rgba(124,58,237,0.12)] flex flex-col')
+                : (dark
+                    ? 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-emerald-800/70 bg-gradient-to-br from-emerald-950/45 via-slate-900 to-slate-900 shadow-xl flex flex-col'
+                    : 'md:col-span-7 lg:col-span-8 relative overflow-hidden rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/85 via-emerald-50/20 to-white shadow-[0_1px_3px_rgba(15,23,42,0.05),0_14px_34px_-12px_rgba(5,150,105,0.12)] flex flex-col')">
 
-        @if (posture(); as p) {
-          @if (p.available) {
-            <div class="mt-4 flex items-baseline gap-2">
-              <span [class]="dark ? 'text-5xl font-extrabold text-slate-50' : 'text-5xl font-extrabold text-slate-900'">
-                {{ p.score }}<span class="text-2xl font-bold text-slate-400">%</span>
-              </span>
+          <!-- Sightline signature left accent bar -->
+          <div aria-hidden="true"
+            [class]="hero.urgency === 'urgent'
+              ? 'absolute inset-y-0 left-0 w-1.5 bg-rose-600'
+              : hero.urgency === 'attention'
+                ? 'absolute inset-y-0 left-0 w-1.5 bg-amber-500'
+                : hero.urgency === 'watch'
+                  ? 'absolute inset-y-0 left-0 w-1.5 bg-violet-500'
+                  : 'absolute inset-y-0 left-0 w-1.5 bg-emerald-500'"></div>
+
+          <!-- Subtle decorative concentric radar rings (top-right, pure visual craft) -->
+          <svg aria-hidden="true" viewBox="0 0 240 240" fill="none"
+            class="pointer-events-none absolute -right-10 -top-10 w-60 h-60 opacity-45">
+            <circle cx="150" cy="90" r="36"
+              [attr.stroke]="hero.urgency === 'urgent' ? (dark ? '#fb7185' : '#fda4af') : hero.urgency === 'attention' ? (dark ? '#fbbf24' : '#fcd34d') : hero.urgency === 'watch' ? (dark ? '#a78bfa' : '#c4b5fd') : (dark ? '#34d399' : '#6ee7b7')"
+              stroke-opacity="0.35" stroke-width="1.25" />
+            <circle cx="150" cy="90" r="68"
+              [attr.stroke]="hero.urgency === 'urgent' ? (dark ? '#fb7185' : '#fda4af') : hero.urgency === 'attention' ? (dark ? '#fbbf24' : '#fcd34d') : hero.urgency === 'watch' ? (dark ? '#a78bfa' : '#c4b5fd') : (dark ? '#34d399' : '#6ee7b7')"
+              stroke-opacity="0.25" stroke-width="1.25" />
+            <circle cx="150" cy="90" r="102"
+              [attr.stroke]="hero.urgency === 'urgent' ? (dark ? '#fb7185' : '#fda4af') : hero.urgency === 'attention' ? (dark ? '#fbbf24' : '#fcd34d') : hero.urgency === 'watch' ? (dark ? '#a78bfa' : '#c4b5fd') : (dark ? '#34d399' : '#6ee7b7')"
+              stroke-opacity="0.16" stroke-width="1.25" />
+          </svg>
+
+          <div class="relative z-10 p-6 md:p-7 pl-7 md:pl-8 flex-1 flex flex-col">
+            <!-- Eyebrow -->
+            <div class="flex items-center gap-2">
+              <span aria-hidden="true"
+                [class]="hero.urgency === 'urgent'
+                  ? 'w-2 h-2 rounded-full bg-rose-600'
+                  : hero.urgency === 'attention'
+                    ? 'w-2 h-2 rounded-full bg-amber-500'
+                    : hero.urgency === 'watch'
+                      ? 'w-2 h-2 rounded-full bg-violet-500'
+                      : 'w-2 h-2 rounded-full bg-emerald-500'"></span>
               <span
-                [class]="p.band === 'strong'
-                  ? (dark ? 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-950 text-emerald-400 border border-emerald-900' : 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200')
-                  : p.band === 'adequate'
-                    ? (dark ? 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-950 text-amber-400 border border-amber-900' : 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200')
-                    : (dark ? 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-950 text-rose-400 border border-rose-900' : 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200')">
-                {{ p.band }}
+                [class]="hero.urgency === 'urgent'
+                  ? (dark ? 'text-[11px] font-bold uppercase tracking-[0.14em] text-rose-400' : 'text-[11px] font-bold uppercase tracking-[0.14em] text-rose-700')
+                  : hero.urgency === 'attention'
+                    ? (dark ? 'text-[11px] font-bold uppercase tracking-[0.14em] text-amber-400' : 'text-[11px] font-bold uppercase tracking-[0.14em] text-amber-800')
+                    : hero.urgency === 'watch'
+                      ? (dark ? 'text-[11px] font-bold uppercase tracking-[0.14em] text-violet-300' : 'text-[11px] font-bold uppercase tracking-[0.14em] text-violet-700')
+                      : (dark ? 'text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-400' : 'text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700')">
+                PRIORITY ACTION · {{ hero.verb }} · 1 OF {{ actionQueue().length }}
               </span>
             </div>
-            <p [class]="dark ? 'text-xs text-slate-400 mt-2' : 'text-xs text-slate-600 mt-2'">
-              of controls that were assessed were found sound.
+
+            <!-- Big editorial headline -->
+            <h2 [class]="dark
+              ? 'mt-3 text-2xl md:text-[30px] font-extrabold tracking-tight text-slate-50 leading-tight max-w-2xl'
+              : 'mt-3 text-2xl md:text-[30px] font-extrabold tracking-tight text-slate-950 leading-tight max-w-2xl'">
+              {{ hero.title }}
+            </h2>
+
+            <!-- Concise evidence context -->
+            <p [class]="dark ? 'mt-3 text-sm text-slate-300 leading-relaxed max-w-2xl' : 'mt-3 text-sm text-slate-600 leading-relaxed max-w-2xl'">
+              {{ hero.summary }}
             </p>
 
-            <!-- Coverage, inside the same card as the figure it qualifies. -->
-            <div [class]="dark ? 'mt-4 pt-4 border-t border-slate-800' : 'mt-4 pt-4 border-t border-slate-200'">
-              <div class="flex items-center justify-between mb-1.5">
-                <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400' : 'text-[10px] font-bold uppercase tracking-wider text-slate-500'">
-                  Assessment coverage
-                </span>
-                <span [class]="dark ? 'text-[11px] font-mono text-slate-300' : 'text-[11px] font-mono text-slate-700'">
-                  {{ p.coverage.concluded }}/{{ p.coverage.applicable }}
-                </span>
+            <!-- Monospace evidence pills (Sightline chip style) -->
+            @if (hero.chips.length > 0) {
+              <div class="mt-4 flex flex-wrap gap-2">
+                @for (chip of hero.chips; track (chip.label ?? '') + chip.value) {
+                  <span [class]="dark
+                    ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-700/80 text-[11px] font-mono text-slate-200'
+                    : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200/90 text-[11px] font-mono text-slate-800 shadow-2xs'">
+                    @if (chip.label) {
+                      <span [class]="dark ? 'text-[10px] font-sans font-bold uppercase tracking-wider text-slate-400' : 'text-[10px] font-sans font-bold uppercase tracking-wider text-slate-500'">
+                        {{ chip.label }}
+                      </span>
+                    }
+                    <span>{{ chip.value }}</span>
+                  </span>
+                }
               </div>
-              <div [class]="dark ? 'h-1.5 rounded-full bg-slate-800 overflow-hidden' : 'h-1.5 rounded-full bg-slate-200 overflow-hidden'"
-                role="img"
-                [attr.aria-label]="'Assessment coverage: ' + coverageText()">
-                <div class="h-full rounded-full bg-sky-500" [style.width.%]="p.coverage.fraction * 100"></div>
-              </div>
-              <p [class]="dark ? 'text-[11px] text-slate-500 mt-1.5' : 'text-[11px] text-slate-500 mt-1.5'">
-                {{ coverageText() }}
-              </p>
+            }
+
+            <!-- Primary & secondary CTAs -->
+            <div class="mt-auto pt-6 flex flex-wrap items-center gap-2.5">
+              <button type="button" (click)="runAction(hero.target)"
+                [class]="hero.urgency === 'urgent'
+                  ? 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition'
+                  : hero.urgency === 'attention'
+                    ? 'px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition'
+                    : hero.urgency === 'watch'
+                      ? 'px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition'
+                      : 'px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition'">
+                {{ hero.primaryCta }}
+              </button>
+              @if (hero.secondaryCta && hero.secondaryTarget) {
+                <button type="button" (click)="runAction(hero.secondaryTarget)"
+                  [class]="dark
+                    ? 'px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold transition'
+                    : 'px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs transition'">
+                  {{ hero.secondaryCta }}
+                </button>
+              }
             </div>
-          } @else {
-            <!-- Refused, not caveated. Below the floor the honest answer is
-                 that the estate has not been assessed enough to summarise. -->
-            <div class="mt-4 flex-1 flex flex-col">
-              <p [class]="dark ? 'text-lg font-bold text-slate-300' : 'text-lg font-bold text-slate-700'">
+          </div>
+        </section>
+      }
+
+      <!-- Right cols: Assessed Control Posture & 4-State Coverage Donut Card -->
+      <section
+        [class]="dark
+          ? 'md:col-span-5 lg:col-span-4 rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-xl flex flex-col'
+          : 'md:col-span-5 lg:col-span-4 rounded-2xl bg-white border border-slate-200/90 p-6 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_28px_-12px_rgba(15,23,42,0.09)] flex flex-col'">
+
+        @let verdict = postureVerdict();
+        <div class="flex items-center justify-between gap-2">
+          <h2 [class]="dark
+            ? 'text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400'
+            : 'text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500'">
+            Assessed control posture
+          </h2>
+          <span
+            [class]="verdict.tone === 'rose'
+              ? (dark ? 'text-xs font-bold text-rose-400' : 'text-xs font-bold text-rose-700')
+              : verdict.tone === 'amber'
+                ? (dark ? 'text-xs font-bold text-amber-400' : 'text-xs font-bold text-amber-700')
+                : (dark ? 'text-xs font-bold text-emerald-400' : 'text-xs font-bold text-emerald-700')">
+            {{ verdict.label }}
+          </span>
+        </div>
+
+        @if (posture(); as p) {
+          @let b = breakdown();
+          @let segs = donutSegments();
+
+          <!-- Donut ring + 4-state legend side by side (Sightline Posture layout) -->
+          <div class="mt-4 flex items-center gap-5">
+            <div class="relative w-28 h-28 shrink-0"
+              role="img"
+              [attr.aria-label]="'Assessment coverage: ' + coverageText()">
+              <svg viewBox="0 0 104 104" class="w-full h-full -rotate-90" aria-hidden="true">
+                <!-- Base track -->
+                <circle cx="52" cy="52" r="42" fill="none"
+                  [attr.stroke]="dark ? '#1e293b' : '#e2e8f0'"
+                  stroke-width="10" />
+                <!-- Not checked (slate) -->
+                @if (segs.notChecked.len > 0) {
+                  <circle cx="52" cy="52" r="42" fill="none"
+                    [attr.stroke]="dark ? '#475569' : '#cbd5e1'"
+                    stroke-width="10"
+                    [attr.stroke-dasharray]="segs.notChecked.len + ' ' + donutCircumference"
+                    [attr.stroke-dashoffset]="segs.notChecked.offset" />
+                }
+                <!-- Could not tell / check_failed (amber) -->
+                @if (segs.checkFailed.len > 0) {
+                  <circle cx="52" cy="52" r="42" fill="none"
+                    stroke="#d97706"
+                    stroke-width="10"
+                    [attr.stroke-dasharray]="segs.checkFailed.len + ' ' + donutCircumference"
+                    [attr.stroke-dashoffset]="segs.checkFailed.offset" />
+                }
+                <!-- Adverse / not_found (rose) -->
+                @if (segs.notFound.len > 0) {
+                  <circle cx="52" cy="52" r="42" fill="none"
+                    stroke="#e11d48"
+                    stroke-width="10"
+                    [attr.stroke-dasharray]="segs.notFound.len + ' ' + donutCircumference"
+                    [attr.stroke-dashoffset]="segs.notFound.offset" />
+                }
+                <!-- Sound / ok (emerald) -->
+                @if (segs.ok.len > 0) {
+                  <circle cx="52" cy="52" r="42" fill="none"
+                    stroke="#059669"
+                    stroke-width="10"
+                    [attr.stroke-dasharray]="segs.ok.len + ' ' + donutCircumference"
+                    [attr.stroke-dashoffset]="segs.ok.offset" />
+                }
+              </svg>
+
+              <!-- Center label inside donut -->
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                @if (p.available) {
+                  <span [class]="dark ? 'text-2xl font-extrabold tracking-tight text-slate-50 leading-none' : 'text-2xl font-extrabold tracking-tight text-slate-900 leading-none'">
+                    {{ p.score }}<span class="text-sm font-bold text-slate-400">%</span>
+                  </span>
+                  <span [class]="dark ? 'text-[10px] font-semibold text-slate-400 mt-1' : 'text-[10px] font-semibold text-slate-500 mt-1'">
+                    {{ p.band }}
+                  </span>
+                } @else {
+                  <span [class]="dark ? 'text-lg font-extrabold text-slate-400 leading-none' : 'text-lg font-extrabold text-slate-500 leading-none'">
+                    {{ p.coverage.concluded }}/{{ p.coverage.applicable }}
+                  </span>
+                  <span [class]="dark ? 'text-[9px] font-semibold uppercase tracking-wider text-slate-500 mt-1' : 'text-[9px] font-semibold uppercase tracking-wider text-slate-400 mt-1'">
+                    assessed
+                  </span>
+                }
+              </div>
+            </div>
+
+            <!-- 4-state tabular breakdown legend -->
+            <div class="flex-1 min-w-0 space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true" class="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
+                  <span [class]="dark ? 'text-slate-300 truncate' : 'text-slate-600 truncate'">Sound</span>
+                </span>
+                <span [class]="dark ? 'font-mono font-bold text-slate-100' : 'font-mono font-bold text-slate-900'">{{ b.ok }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true" class="w-2 h-2 rounded-full bg-rose-600 shrink-0"></span>
+                  <span [class]="dark ? 'text-slate-300 truncate' : 'text-slate-600 truncate'">Adverse</span>
+                </span>
+                <span [class]="dark ? 'font-mono font-bold text-slate-100' : 'font-mono font-bold text-slate-900'">{{ b.notFound }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true" class="w-2 h-2 rounded-full bg-amber-600 shrink-0"></span>
+                  <span [class]="dark ? 'text-slate-300 truncate' : 'text-slate-600 truncate'">Could not tell</span>
+                </span>
+                <span [class]="dark ? 'font-mono font-bold text-slate-100' : 'font-mono font-bold text-slate-900'">{{ b.checkFailed }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true" [class]="dark ? 'w-2 h-2 rounded-full bg-slate-500 shrink-0' : 'w-2 h-2 rounded-full bg-slate-300 shrink-0'"></span>
+                  <span [class]="dark ? 'text-slate-300 truncate' : 'text-slate-600 truncate'">Not checked</span>
+                </span>
+                <span [class]="dark ? 'font-mono font-bold text-slate-100' : 'font-mono font-bold text-slate-900'">{{ b.notChecked }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Qualification / refusal copy travelling INSIDE the posture card -->
+          <div class="mt-3">
+            @if (p.available) {
+              <p [class]="dark ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-600'">
+                {{ coverageText() }} · of assessed controls found sound.
+              </p>
+            } @else {
+              <p [class]="dark ? 'text-xs font-bold text-slate-200' : 'text-xs font-bold text-slate-800'">
                 Not enough coverage to report
               </p>
-              <p [class]="dark ? 'text-xs text-slate-400 mt-2' : 'text-xs text-slate-600 mt-2'">
+              <p [class]="dark ? 'text-[11px] text-slate-400 mt-0.5' : 'text-[11px] text-slate-600 mt-0.5'">
                 @if (p.reason === 'nothing-assessed') {
-                  No check has reached a conclusion yet, so there is no posture to
-                  summarise. This is not a clean result.
+                  No check has reached a conclusion yet. This is not a clean result.
                 } @else {
-                  Only {{ coverageText() }}. A single figure over an estate this
-                  sparsely assessed would read as reassurance that has not been
-                  earned, so it is withheld until coverage reaches
-                  {{ floorPercent() }}%.
+                  Only {{ coverageText() }}. {{ p.shortfall }} more {{ p.shortfall === 1 ? 'check needs' : 'checks need' }} to conclude to reach the {{ floorPercent() }}% floor.
                 }
               </p>
+            }
+          </div>
 
-              @if (p.reason === 'below-floor') {
-                <div [class]="dark ? 'mt-4 pt-4 border-t border-slate-800' : 'mt-4 pt-4 border-t border-slate-200'">
-                  <div [class]="dark ? 'h-1.5 rounded-full bg-slate-800 overflow-hidden' : 'h-1.5 rounded-full bg-slate-200 overflow-hidden'"
-                    role="img" [attr.aria-label]="'Assessment coverage: ' + coverageText()">
-                    <div class="h-full rounded-full bg-amber-500" [style.width.%]="p.coverage.fraction * 100"></div>
-                  </div>
-                  <p [class]="dark ? 'text-[11px] text-slate-400 mt-2' : 'text-[11px] text-slate-600 mt-2'">
-                    <strong>{{ p.shortfall }}</strong> more
-                    {{ p.shortfall === 1 ? 'check needs' : 'checks need' }}
-                    to conclude to reach the {{ floorPercent() }}% floor.
-                  </p>
-                </div>
+          <!-- Non-colour-only coverage gap badges (survive greyscale print) -->
+          @if (p.coverage.checkFailed > 0 || p.coverage.notChecked > 0) {
+            <div class="mt-3 flex flex-wrap gap-1.5">
+              @if (p.coverage.checkFailed > 0) {
+                <span
+                  [class]="dark
+                    ? 'text-[11px] px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800'
+                    : 'text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300'"
+                  [attr.title]="'Attempted but inconclusive - an assessment gap, not a clean result.'">
+                  {{ p.coverage.checkFailed }} could not tell
+                </span>
+              }
+              @if (p.coverage.notChecked > 0) {
+                <span
+                  [class]="dark
+                    ? 'text-[11px] px-2 py-0.5 rounded bg-slate-800/60 text-slate-300 border border-dashed border-slate-600'
+                    : 'text-[11px] px-2 py-0.5 rounded bg-slate-50 text-slate-700 border border-dashed border-slate-400'"
+                  [attr.title]="'Never attempted, including checks withheld by egress policy.'">
+                  {{ p.coverage.notChecked }} not checked
+                </span>
               }
             </div>
           }
 
-          <!-- Four-state coverage, rendered in *both* branches.
-               These chips matter most when a score is on screen: that is
-               exactly when an unattempted or inconclusive check would
-               otherwise flatter the number. `could not tell` is styled as the
-               gap it is, never as a pass. -->
-          <div class="mt-auto pt-4 flex flex-wrap gap-2">
-            @if (p.coverage.checkFailed > 0) {
-              <span
-                [class]="dark
-                  ? 'text-[11px] px-2 py-1 rounded bg-amber-950/60 text-amber-300 border border-amber-900'
-                  : 'text-[11px] px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200'"
-                [attr.title]="'Attempted but inconclusive - an assessment gap, not a clean result.'">
-                {{ p.coverage.checkFailed }} could not tell
+          <!-- Operational telemetry footer (Sightline Connectors / Audit / Last sweep style) -->
+          <div [class]="dark ? 'mt-auto pt-4 mt-4 border-t border-slate-800 space-y-2 text-xs' : 'mt-auto pt-4 mt-4 border-t border-slate-100 space-y-2 text-xs'">
+            <div class="flex items-center justify-between gap-2">
+              <span [class]="dark ? 'text-slate-400' : 'text-slate-500'">Catalogues</span>
+              <span class="inline-flex items-center gap-1.5">
+                @for (row of feedRows(); track row.feed) {
+                  <span aria-hidden="true"
+                    [attr.title]="row.label"
+                    [class]="row.hasSnapshot && !row.stale && !row.error
+                      ? 'w-2 h-2 rounded-full bg-emerald-500'
+                      : row.hasSnapshot
+                        ? 'w-2 h-2 rounded-full bg-amber-500'
+                        : (dark ? 'w-2 h-2 rounded-full bg-slate-700' : 'w-2 h-2 rounded-full bg-slate-300')"></span>
+                }
+                <span [class]="dark ? 'font-mono font-semibold text-slate-200 ml-0.5' : 'font-mono font-semibold text-slate-800 ml-0.5'">
+                  {{ healthyCatalogues() }}/3
+                </span>
               </span>
-            }
-            @if (p.coverage.notChecked > 0) {
-              <span
-                [class]="dark
-                  ? 'text-[11px] px-2 py-1 rounded bg-slate-800/60 text-slate-300 border border-dashed border-slate-600'
-                  : 'text-[11px] px-2 py-1 rounded bg-slate-50 text-slate-700 border border-dashed border-slate-400'"
-                [attr.title]="'Never attempted, including checks withheld by egress policy.'">
-                {{ p.coverage.notChecked }} not checked
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span [class]="dark ? 'text-slate-400' : 'text-slate-500'">Scope auth</span>
+              <span [class]="isAuthorized()
+                ? (dark ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800' : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200')
+                : (dark ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800' : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200')">
+                {{ isAuthorized() ? 'Signed' : 'Unsigned' }}
               </span>
-            }
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span [class]="dark ? 'text-slate-400' : 'text-slate-500'">Last scan</span>
+              <span [class]="dark ? 'font-mono font-semibold text-slate-200' : 'font-mono font-semibold text-slate-800'">
+                {{ relativeTime(lastScanAt()) }}
+              </span>
+            </div>
           </div>
         }
-      </div>
+      </section>
+    </div>
 
-      <!-- ── Estate counters ─────────────────────────────────────────────── -->
-      <div class="lg:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-4">
+    <!-- ── BAND 2: Sightline "Up next" Action Queue ─────────────────────── -->
+    @if (upNextActions().length > 0) {
+      <section data-testid="up-next-queue"
+        [class]="dark
+          ? 'rounded-2xl bg-slate-900 border border-slate-800 shadow-lg overflow-hidden'
+          : 'rounded-2xl bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] overflow-hidden'">
+        <div [class]="dark
+          ? 'px-6 py-3.5 border-b border-slate-800 flex items-center justify-between gap-4'
+          : 'px-6 py-3.5 border-b border-slate-100 flex items-center justify-between gap-4'">
+          <h2 [class]="dark ? 'text-sm font-bold text-slate-100' : 'text-sm font-bold text-slate-900'">
+            Up next
+          </h2>
+          <span [class]="dark ? 'text-[11px] text-slate-500' : 'text-[11px] text-slate-400'">
+            In priority order, from observed exposure
+          </span>
+        </div>
 
-        <button type="button" (click)="goToAssets()"
-          [class]="dark
-            ? 'text-left rounded-xl bg-slate-900 border border-slate-800 p-5 hover:border-slate-700 transition-colors'
-            : 'text-left rounded-xl bg-white border border-slate-200 p-5 hover:border-slate-300 transition-colors shadow-sm'">
-          <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400' : 'text-[10px] font-bold uppercase tracking-wider text-slate-500'">
-            Live assets
+        <ul [class]="dark ? 'divide-y divide-slate-800/80' : 'divide-y divide-slate-100'">
+          @for (item of upNextActions(); track item.id) {
+            <li [class]="dark
+              ? 'relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 pl-7 hover:bg-slate-800/35 transition-colors'
+              : 'relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 pl-7 hover:bg-slate-50/80 transition-colors'">
+              <!-- Thin vertical left accent stripe -->
+              <span aria-hidden="true"
+                [class]="item.urgency === 'urgent'
+                  ? 'absolute inset-y-3 left-2.5 w-1 rounded-full bg-rose-500'
+                  : item.urgency === 'attention'
+                    ? 'absolute inset-y-3 left-2.5 w-1 rounded-full bg-amber-500'
+                    : item.urgency === 'watch'
+                      ? 'absolute inset-y-3 left-2.5 w-1 rounded-full bg-violet-500'
+                      : 'absolute inset-y-3 left-2.5 w-1 rounded-full bg-emerald-500'"></span>
+
+              <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                <span [class]="dark
+                  ? 'w-6 h-6 rounded-md bg-slate-800 border border-slate-700 text-slate-300 text-xs font-mono font-bold flex items-center justify-center shrink-0'
+                  : 'w-6 h-6 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-xs font-mono font-bold flex items-center justify-center shrink-0'">
+                  {{ item.position }}
+                </span>
+                <span
+                  [class]="item.urgency === 'urgent'
+                    ? (dark ? 'w-24 text-[10px] font-bold uppercase tracking-wider text-rose-400 shrink-0' : 'w-24 text-[10px] font-bold uppercase tracking-wider text-rose-700 shrink-0')
+                    : item.urgency === 'attention'
+                      ? (dark ? 'w-24 text-[10px] font-bold uppercase tracking-wider text-amber-400 shrink-0' : 'w-24 text-[10px] font-bold uppercase tracking-wider text-amber-700 shrink-0')
+                      : item.urgency === 'watch'
+                        ? (dark ? 'w-24 text-[10px] font-bold uppercase tracking-wider text-violet-300 shrink-0' : 'w-24 text-[10px] font-bold uppercase tracking-wider text-violet-700 shrink-0')
+                        : (dark ? 'w-24 text-[10px] font-bold uppercase tracking-wider text-emerald-400 shrink-0' : 'w-24 text-[10px] font-bold uppercase tracking-wider text-emerald-700 shrink-0')">
+                  {{ item.verb }}
+                </span>
+                <div class="min-w-0">
+                  <p [class]="dark ? 'text-sm font-bold text-slate-100 truncate' : 'text-sm font-bold text-slate-900 truncate'">
+                    {{ item.title }}
+                  </p>
+                  <p [class]="dark ? 'text-xs text-slate-400 mt-0.5 line-clamp-1' : 'text-xs text-slate-500 mt-0.5 line-clamp-1'">
+                    {{ item.summary }}
+                  </p>
+                </div>
+              </div>
+
+              <button type="button" (click)="runAction(item.target)"
+                [class]="dark
+                  ? 'shrink-0 self-start sm:self-center px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition'
+                  : 'shrink-0 self-start sm:self-center px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs transition'">
+                {{ item.primaryCta }}
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <!-- ── BAND 3: Sightline 4-Column Telemetry Strip ───────────────────── -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+
+      <!-- KPI 1: Exploited in the wild (CISA KEV + catalogue controls) -->
+      <div
+        [class]="dark
+          ? 'rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-md flex flex-col'
+          : 'rounded-2xl bg-white border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_-10px_rgba(15,23,42,0.07)] flex flex-col'">
+        <button type="button" (click)="goToFindings()" class="text-left">
+          <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400' : 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500'">
+            Exploited in the wild
           </span>
-          <span [class]="dark ? 'block text-3xl font-extrabold text-slate-50 mt-2' : 'block text-3xl font-extrabold text-slate-900 mt-2'">
-            {{ activeAssets() }}
+          @let kev = kevSummary();
+          @if (kev.hasCatalogue) {
+            <div class="flex items-baseline gap-2 mt-2">
+              <span
+                [class]="kev.exploited > 0
+                  ? (dark ? 'text-4xl font-extrabold tracking-tight text-rose-400' : 'text-4xl font-extrabold tracking-tight text-rose-600')
+                  : (dark ? 'text-4xl font-extrabold tracking-tight text-slate-50' : 'text-4xl font-extrabold tracking-tight text-slate-900')">
+                {{ kev.exploited }}
+              </span>
+              @if (kev.stale) {
+                <span [class]="dark
+                  ? 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-950 text-amber-300 border border-amber-900'
+                  : 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200'">
+                  stale
+                </span>
+              }
+            </div>
+          } @else {
+            <span [class]="dark ? 'block text-4xl font-extrabold text-slate-500 mt-2' : 'block text-4xl font-extrabold text-slate-400 mt-2'">-</span>
+          }
+          <span [class]="dark ? 'block text-[11px] text-slate-400 mt-1.5' : 'block text-[11px] text-slate-500 mt-1.5'">
+            @if (kev.hasCatalogue) {
+              <span [attr.title]="'Catalogue retrieved ' + kev.retrievedAt + (kev.recordCount !== null ? ', ' + kev.recordCount + ' entries' : '')">
+                CISA KEV, last refreshed {{ relativeTime(kev.lastCheckedAt) }}
+              </span>
+            } @else {
+              no CISA KEV catalogue retrieved
+            }
           </span>
-          <span [class]="dark ? 'text-[11px] text-slate-500' : 'text-[11px] text-slate-500'">
-            reachable from outside
-          </span>
+          @if (kev.lastError) {
+            <span [class]="dark ? 'block text-[10px] text-amber-400 mt-1' : 'block text-[10px] text-amber-700 mt-1'"
+              [attr.title]="kev.lastError">
+              The last refresh failed; showing the catalogue retrieved {{ relativeTime(kev.retrievedAt) }}.
+            </span>
+          }
+          @if (kev.notChecked > 0 || kev.checkFailed > 0) {
+            <span [class]="dark ? 'block text-[10px] text-amber-400 mt-1 font-mono' : 'block text-[10px] text-amber-700 mt-1 font-mono'">
+              @if (kev.notChecked > 0) { {{ kev.notChecked }} not checked }
+              @if (kev.checkFailed > 0) { · {{ kev.checkFailed }} check failed }
+            </span>
+          }
         </button>
 
-        <div
-          [class]="dark
-            ? 'text-left rounded-xl bg-slate-900 border border-slate-800 p-5 flex flex-col'
-            : 'text-left rounded-xl bg-white border border-slate-200 p-5 flex flex-col shadow-sm'">
-          <button type="button" (click)="goToFindings()" class="text-left">
-            <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400' : 'text-[10px] font-bold uppercase tracking-wider text-slate-500'">
-              Exploited in the wild
-            </span>
-            @let kev = kevSummary();
-            @if (kev.hasCatalogue) {
-              <div class="flex items-baseline gap-2 mt-2">
-                <span
-                  [class]="kev.exploited > 0
-                    ? (dark ? 'text-3xl font-extrabold text-rose-400' : 'text-3xl font-extrabold text-rose-600')
-                    : (dark ? 'text-3xl font-extrabold text-slate-50' : 'text-3xl font-extrabold text-slate-900')">
-                  {{ kev.exploited }}
-                </span>
-                @if (kev.stale) {
-                  <span [class]="dark
-                    ? 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-950 text-amber-300 border border-amber-900'
-                    : 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200'">
-                    stale
-                  </span>
-                }
-              </div>
-            } @else {
-              <span [class]="dark ? 'block text-3xl font-extrabold text-slate-500 mt-2' : 'block text-3xl font-extrabold text-slate-400 mt-2'">-</span>
-            }
-            <span [class]="dark ? 'block text-[11px] text-slate-500 mt-1' : 'block text-[11px] text-slate-500 mt-1'">
-              @if (kev.hasCatalogue) {
-                <span [attr.title]="'Catalogue retrieved ' + kev.retrievedAt + (kev.recordCount !== null ? ', ' + kev.recordCount + ' entries' : '')">
-                  CISA KEV, last refreshed {{ relativeTime(kev.lastCheckedAt) }}
-                </span>
-              } @else {
-                no CISA KEV catalogue retrieved
-              }
-            </span>
-            @if (kev.lastError) {
-              <span [class]="dark ? 'block text-[10px] text-amber-400 mt-1' : 'block text-[10px] text-amber-700 mt-1'"
-                [attr.title]="kev.lastError">
-                The last refresh failed; showing the catalogue retrieved {{ relativeTime(kev.retrievedAt) }}.
-              </span>
-            }
-            @if (kev.notChecked > 0 || kev.checkFailed > 0) {
-              <span [class]="dark ? 'block text-[10px] text-amber-400 mt-1 font-mono' : 'block text-[10px] text-amber-700 mt-1 font-mono'">
-                @if (kev.notChecked > 0) { {{ kev.notChecked }} not checked }
-                @if (kev.checkFailed > 0) { · {{ kev.checkFailed }} check failed }
-              </span>
-            }
-          </button>
+        <div class="mt-auto pt-3 flex flex-col gap-1.5">
           <button type="button" (click)="refreshFeed('cisa-kev')"
             [disabled]="wailsIpc.isRefreshingFeeds() || wailsIpc.refreshingFeed() !== null"
             [class]="dark
-              ? 'mt-3 self-start text-[11px] font-semibold text-sky-400 hover:text-sky-300 disabled:opacity-50'
-              : 'mt-3 self-start text-[11px] font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-50'">
+              ? 'self-start text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 disabled:opacity-50'
+              : 'self-start text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-50'">
             {{ wailsIpc.refreshingFeed() === 'cisa-kev' ? 'Refreshing CISA KEV…' : 'Refresh CISA KEV' }}
           </button>
-          <details class="mt-3">
+          <details>
             <summary [class]="dark
               ? 'cursor-pointer text-[11px] font-semibold text-slate-400 hover:text-slate-300'
               : 'cursor-pointer text-[11px] font-semibold text-slate-500 hover:text-slate-700'">
@@ -371,8 +654,8 @@
                     [disabled]="wailsIpc.isRefreshingFeeds() || wailsIpc.refreshingFeed() !== null"
                     [attr.aria-label]="'Refresh ' + row.label"
                     [class]="dark
-                      ? 'text-[11px] font-semibold text-sky-400 hover:text-sky-300 disabled:opacity-50'
-                      : 'text-[11px] font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-50'">
+                      ? 'text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 disabled:opacity-50'
+                      : 'text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-50'">
                     {{ wailsIpc.refreshingFeed() === row.feed ? 'Refreshing…' : 'Refresh' }}
                   </button>
                 </li>
@@ -381,79 +664,220 @@
             <button type="button" (click)="refreshFeeds()"
               [disabled]="wailsIpc.isRefreshingFeeds() || wailsIpc.refreshingFeed() !== null"
               [class]="dark
-                ? 'mt-2 text-[11px] font-semibold text-sky-400 hover:text-sky-300 disabled:opacity-50'
-                : 'mt-2 text-[11px] font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-50'">
+                ? 'mt-2 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 disabled:opacity-50'
+                : 'mt-2 text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-50'">
               {{ wailsIpc.isRefreshingFeeds() ? 'Refreshing all…' : 'Refresh all catalogues' }}
             </button>
           </details>
         </div>
+      </div>
 
-        <button type="button" (click)="goToEmail()"
-          [class]="dark
-            ? 'text-left rounded-xl bg-slate-900 border border-slate-800 p-5 hover:border-slate-700 transition-colors'
-            : 'text-left rounded-xl bg-white border border-slate-200 p-5 hover:border-slate-300 transition-colors shadow-sm'">
-          <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400' : 'text-[10px] font-bold uppercase tracking-wider text-slate-500'">
-            Got worse
+      <!-- KPI 2: Open confirmed findings with Sightline segmented severity bar -->
+      @let sev = severity();
+      <button type="button" (click)="goToFindings()"
+        [class]="dark
+          ? 'text-left rounded-2xl bg-slate-900 border border-slate-800 p-5 hover:border-slate-700 transition-colors shadow-md flex flex-col'
+          : 'text-left rounded-2xl bg-white border border-slate-200/90 p-5 hover:border-slate-300 transition-colors shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_-10px_rgba(15,23,42,0.07)] flex flex-col'">
+        <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400' : 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500'">
+          Open confirmed exposure
+        </span>
+        <div class="mt-2 flex items-start gap-4">
+          <span [class]="dark ? 'text-4xl font-extrabold tracking-tight text-slate-50 leading-none' : 'text-4xl font-extrabold tracking-tight text-slate-900 leading-none'">
+            {{ sev.total }}
           </span>
+          <div class="flex-1 min-w-0 pt-1">
+            <!-- Segmented horizontal bar -->
+            <div [class]="dark ? 'h-2 rounded-full bg-slate-800 overflow-hidden flex gap-0.5' : 'h-2 rounded-full bg-slate-100 overflow-hidden flex gap-0.5'" aria-hidden="true">
+              @if (sev.total > 0) {
+                @if (sev.critical > 0) { <div class="h-full bg-rose-600" [style.width.%]="(sev.critical / sev.total) * 100"></div> }
+                @if (sev.high > 0) { <div class="h-full bg-orange-500" [style.width.%]="(sev.high / sev.total) * 100"></div> }
+                @if (sev.medium > 0) { <div class="h-full bg-amber-500" [style.width.%]="(sev.medium / sev.total) * 100"></div> }
+                @if (sev.low + sev.info > 0) { <div class="h-full bg-sky-500" [style.width.%]="((sev.low + sev.info) / sev.total) * 100"></div> }
+              }
+            </div>
+            <div [class]="dark ? 'mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-slate-400' : 'mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-slate-500'">
+              <span class="flex items-center gap-1"><span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>Crit {{ sev.critical }}</span>
+              <span class="flex items-center gap-1"><span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>High {{ sev.high }}</span>
+              <span class="flex items-center gap-1"><span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Med {{ sev.medium }}</span>
+              <span class="flex items-center gap-1"><span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>Low {{ sev.low + sev.info }}</span>
+            </div>
+          </div>
+        </div>
+        <span [class]="dark ? 'mt-auto pt-3 text-[11px] text-slate-400' : 'mt-auto pt-3 text-[11px] text-slate-500'">
+          Confirmed findings · excludes candidates
+        </span>
+      </button>
+
+      <!-- KPI 3: Confirmed Regressions ("Got worse") -->
+      <button type="button" (click)="runAction({ kind: 'regressions' })"
+        [class]="dark
+          ? 'text-left rounded-2xl bg-slate-900 border border-slate-800 p-5 hover:border-slate-700 transition-colors shadow-md flex flex-col'
+          : 'text-left rounded-2xl bg-white border border-slate-200/90 p-5 hover:border-slate-300 transition-colors shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_-10px_rgba(15,23,42,0.07)] flex flex-col'">
+        <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400' : 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500'">
+          Got worse
+        </span>
+        <div class="mt-2 flex items-center justify-between gap-2">
           <span
             [class]="recentRegressions().length > 0
-              ? (dark ? 'block text-3xl font-extrabold text-amber-400 mt-2' : 'block text-3xl font-extrabold text-amber-600 mt-2')
-              : (dark ? 'block text-3xl font-extrabold text-slate-50 mt-2' : 'block text-3xl font-extrabold text-slate-900 mt-2')">
+              ? (dark ? 'text-4xl font-extrabold tracking-tight text-amber-400 leading-none' : 'text-4xl font-extrabold tracking-tight text-amber-600 leading-none')
+              : (dark ? 'text-4xl font-extrabold tracking-tight text-slate-50 leading-none' : 'text-4xl font-extrabold tracking-tight text-slate-900 leading-none')">
             {{ recentRegressions().length }}
           </span>
-          <span [class]="dark ? 'text-[11px] text-slate-500' : 'text-[11px] text-slate-500'">
-            confirmed regressions
+          <span aria-hidden="true"
+            [class]="recentRegressions().length > 0
+              ? (dark ? 'w-9 h-9 rounded-xl bg-amber-950/70 border border-amber-800 text-amber-400 flex items-center justify-center' : 'w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center')
+              : (dark ? 'w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center' : 'w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center')">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
           </span>
-        </button>
+        </div>
+        <span [class]="dark ? 'mt-auto pt-3 text-[11px] text-slate-400' : 'mt-auto pt-3 text-[11px] text-slate-500'">
+          @if (recentRegressions().length > 0) {
+            confirmed regressions · latest {{ relativeTime(recentRegressions()[0].confirmedAt) }}
+          } @else {
+            confirmed regressions
+          }
+        </span>
+      </button>
+
+      <!-- KPI 4: Live Assets & Verified Secrets -->
+      <div
+        [class]="dark
+          ? 'rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-md flex flex-col'
+          : 'rounded-2xl bg-white border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_6px_18px_-10px_rgba(15,23,42,0.07)] flex flex-col'">
+        <div class="flex items-start justify-between gap-2">
+          <button type="button" (click)="goToAssets()" class="text-left">
+            <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400' : 'text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500'">
+              Live assets
+            </span>
+            <span [class]="dark ? 'block text-4xl font-extrabold tracking-tight text-slate-50 mt-2 leading-none' : 'block text-4xl font-extrabold tracking-tight text-slate-900 mt-2 leading-none'">
+              {{ activeAssets() }}
+            </span>
+          </button>
+          <span aria-hidden="true"
+            [class]="verifiedSecrets() > 0
+              ? (dark ? 'w-9 h-9 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-400 flex items-center justify-center' : 'w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center')
+              : (dark ? 'w-9 h-9 rounded-xl bg-emerald-950/70 border border-emerald-800 text-emerald-400 flex items-center justify-center' : 'w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center')">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          </span>
+        </div>
 
         <button type="button" (click)="goToSecrets()"
           [class]="dark
-            ? 'text-left rounded-xl bg-slate-900 border border-slate-800 p-5 hover:border-slate-700 transition-colors'
-            : 'text-left rounded-xl bg-white border border-slate-200 p-5 hover:border-slate-300 transition-colors shadow-sm'">
-          <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-wider text-slate-400' : 'text-[10px] font-bold uppercase tracking-wider text-slate-500'">
-            Verified secrets
-          </span>
+            ? 'mt-auto pt-3 text-left text-[11px] flex items-center justify-between gap-2 border-t border-slate-800/80 mt-3'
+            : 'mt-auto pt-3 text-left text-[11px] flex items-center justify-between gap-2 border-t border-slate-100 mt-3'">
+          <span [class]="dark ? 'text-slate-400' : 'text-slate-500'">Verified secrets</span>
           <span
             [class]="verifiedSecrets() > 0
-              ? (dark ? 'block text-3xl font-extrabold text-rose-400 mt-2' : 'block text-3xl font-extrabold text-rose-600 mt-2')
-              : (dark ? 'block text-3xl font-extrabold text-slate-50 mt-2' : 'block text-3xl font-extrabold text-slate-900 mt-2')">
-            {{ verifiedSecrets() }}
-          </span>
-          <span [class]="dark ? 'text-[11px] text-slate-500' : 'text-[11px] text-slate-500'">
-            still live in public history
+              ? (dark ? 'font-mono font-bold text-rose-400' : 'font-mono font-bold text-rose-600')
+              : (dark ? 'font-mono font-bold text-emerald-400' : 'font-mono font-bold text-emerald-700')">
+            {{ verifiedSecrets() }} live
           </span>
         </button>
-
-        <div data-testid="unconfirmed-candidates-card"
-          [class]="dark
-            ? 'col-span-2 md:col-span-4 rounded-xl bg-slate-900/70 border border-dashed border-violet-800/80 p-4 flex flex-wrap items-center justify-between gap-3'
-            : 'col-span-2 md:col-span-4 rounded-xl bg-violet-50/50 border border-dashed border-violet-300 p-4 flex flex-wrap items-center justify-between gap-3'">
-          <div>
-            <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-wider text-violet-300' : 'text-[10px] font-bold uppercase tracking-wider text-violet-800'">
-              Unconfirmed software candidates (excluded from confirmed exposure)
-            </span>
-            <p data-testid="unconfirmed-candidates-count" [class]="dark ? 'text-sm font-bold text-slate-100 mt-1' : 'text-sm font-bold text-slate-900 mt-1'">
-              {{ unconfirmedCandidates().length }} unconfirmed {{ unconfirmedCandidates().length === 1 ? 'candidate' : 'candidates' }}@if (unconfirmedKevCandidates() > 0) { ({{ unconfirmedKevCandidates() }} KEV-listed, unconfirmed) }
-            </p>
-            <p [class]="dark ? 'text-[11px] text-slate-400 mt-0.5' : 'text-[11px] text-slate-600 mt-0.5'">
-              Matched from observed software versions against NVD. Nothing has shown these flaws are present or reachable.
-            </p>
-          </div>
-          <button type="button" (click)="goToFindings()"
-            [class]="dark
-              ? 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-violet-300'
-              : 'px-3 py-1.5 rounded-lg bg-white hover:bg-violet-50 border border-violet-300 text-xs font-semibold text-violet-800'">
-            Review candidates
-          </button>
-        </div>
       </div>
     </div>
+
+    <!-- Unconfirmed software candidates strip (strictly separated from confirmed exposure) -->
+    <div data-testid="unconfirmed-candidates-card"
+      [class]="dark
+        ? 'rounded-2xl bg-slate-900/75 border border-dashed border-violet-800/80 px-5 py-4 flex flex-wrap items-center justify-between gap-3'
+        : 'rounded-2xl bg-violet-50/45 border border-dashed border-violet-300 px-5 py-4 flex flex-wrap items-center justify-between gap-3'">
+      <div>
+        <span [class]="dark ? 'text-[10px] font-bold uppercase tracking-[0.12em] text-violet-300' : 'text-[10px] font-bold uppercase tracking-[0.12em] text-violet-800'">
+          Unconfirmed software candidates (excluded from confirmed exposure)
+        </span>
+        <p data-testid="unconfirmed-candidates-count" [class]="dark ? 'text-sm font-bold text-slate-100 mt-1' : 'text-sm font-bold text-slate-900 mt-1'">
+          {{ unconfirmedCandidates().length }} unconfirmed {{ unconfirmedCandidates().length === 1 ? 'candidate' : 'candidates' }}@if (unconfirmedKevCandidates() > 0) { ({{ unconfirmedKevCandidates() }} KEV-listed, unconfirmed) }
+        </p>
+        <p [class]="dark ? 'text-[11px] text-slate-400 mt-0.5' : 'text-[11px] text-slate-600 mt-0.5'">
+          Matched from observed software versions against NVD. Nothing has shown these flaws are present or reachable.
+        </p>
+      </div>
+      <button type="button" (click)="goToFindings()"
+        [class]="dark
+          ? 'px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-violet-300 transition'
+          : 'px-3.5 py-1.5 rounded-lg bg-white hover:bg-violet-50 border border-violet-300 text-xs font-semibold text-violet-800 shadow-2xs transition'">
+        Review candidates
+      </button>
+    </div>
+
+    <!-- ── BAND 4: Sightline-Style Domain Assessment Coverage Strip ─────── -->
+    @if (domainCards().length > 0) {
+      <section
+        [class]="dark
+          ? 'rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-lg'
+          : 'rounded-2xl bg-white border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]'">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 [class]="dark ? 'text-sm font-bold text-slate-100' : 'text-sm font-bold text-slate-900'">
+            Domain assessment coverage
+          </h2>
+          <div [class]="dark ? 'flex flex-wrap items-center gap-3 text-[11px] text-slate-400' : 'flex flex-wrap items-center gap-3 text-[11px] text-slate-500'">
+            <span class="inline-flex items-center gap-1"><span aria-hidden="true" class="w-2 h-2 rounded-full bg-emerald-600"></span>Sound</span>
+            <span class="inline-flex items-center gap-1"><span aria-hidden="true" class="w-2 h-2 rounded-full bg-rose-600"></span>Adverse</span>
+            <span class="inline-flex items-center gap-1"><span aria-hidden="true" class="w-2 h-2 rounded-full bg-amber-600"></span>Could not tell</span>
+            <span class="inline-flex items-center gap-1"><span aria-hidden="true" [class]="dark ? 'w-2 h-2 rounded-full bg-slate-600' : 'w-2 h-2 rounded-full bg-slate-300'"></span>Not checked</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          @for (d of domainCards(); track d.domain) {
+            <button type="button" (click)="goToAssets()"
+              [class]="dark
+                ? 'text-left rounded-xl border border-slate-800 bg-slate-950/70 hover:border-slate-700 p-3.5 transition-colors flex flex-col'
+                : 'text-left rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white hover:border-slate-300 p-3.5 transition-colors flex flex-col'">
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true"
+                    [class]="d.statusTone === 'rose'
+                      ? 'w-2 h-2 rounded-full bg-rose-600 shrink-0'
+                      : d.statusTone === 'amber'
+                        ? 'w-2 h-2 rounded-full bg-amber-500 shrink-0'
+                        : d.statusTone === 'emerald'
+                          ? 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'
+                          : 'w-2 h-2 rounded-full bg-slate-400 shrink-0'"></span>
+                  <span [class]="dark ? 'text-xs font-bold font-mono text-slate-100 truncate' : 'text-xs font-bold font-mono text-slate-900 truncate'">
+                    {{ d.domain }}
+                  </span>
+                </span>
+                <span [class]="dark ? 'text-[10px] font-mono text-slate-500 shrink-0' : 'text-[10px] font-mono text-slate-400 shrink-0'">
+                  {{ d.concluded }}/{{ d.total }}
+                </span>
+              </div>
+
+              <!-- Mini 4-state coverage bar -->
+              <div [class]="dark ? 'mt-2.5 h-1.5 rounded-full bg-slate-800 overflow-hidden flex' : 'mt-2.5 h-1.5 rounded-full bg-slate-200 overflow-hidden flex'" aria-hidden="true">
+                @if (d.total > 0) {
+                  @if (d.ok > 0) { <div class="h-full bg-emerald-600" [style.width.%]="(d.ok / d.total) * 100"></div> }
+                  @if (d.notFound > 0) { <div class="h-full bg-rose-600" [style.width.%]="(d.notFound / d.total) * 100"></div> }
+                  @if (d.checkFailed > 0) { <div class="h-full bg-amber-500" [style.width.%]="(d.checkFailed / d.total) * 100"></div> }
+                }
+              </div>
+
+              <div class="mt-3 flex items-center justify-between gap-2">
+                <span
+                  [class]="d.statusTone === 'rose'
+                    ? (dark ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-900' : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200')
+                    : d.statusTone === 'amber'
+                      ? (dark ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-900' : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200')
+                      : d.statusTone === 'emerald'
+                        ? (dark ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-900' : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200')
+                        : (dark ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700' : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200')">
+                  {{ d.statusLabel }}
+                </span>
+                <span [class]="dark ? 'text-[10px] text-slate-500' : 'text-[10px] text-slate-400'">
+                  {{ d.assessedAt ? relativeTime(d.assessedAt) : 'not run' }}
+                </span>
+              </div>
+            </button>
+          }
+        </div>
+      </section>
+    }
 
     <!-- ── What to do first ─────────────────────────────────────────────── -->
     <div
       [class]="dark
         ? 'rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-lg'
-        : 'rounded-2xl bg-white border border-slate-200 p-6 shadow-sm'">
+        : 'rounded-2xl bg-white border border-slate-200/90 p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]'">
       <div class="flex items-start justify-between gap-4 mb-1">
         <h2 [class]="dark ? 'text-sm font-bold uppercase tracking-wider text-slate-200' : 'text-sm font-bold uppercase tracking-wider text-slate-800'">
           What to deal with first
@@ -586,10 +1010,10 @@
     </div>
 
     <!-- ── What changed for the worse ───────────────────────────────────── -->
-    <div
+    <div id="executive-regressions"
       [class]="dark
         ? 'rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-lg'
-        : 'rounded-2xl bg-white border border-slate-200 p-6 shadow-sm'">
+        : 'rounded-2xl bg-white border border-slate-200/90 p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]'">
       <h2 [class]="dark ? 'text-sm font-bold uppercase tracking-wider text-slate-200' : 'text-sm font-bold uppercase tracking-wider text-slate-800'">
         What changed for the worse
       </h2>

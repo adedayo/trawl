@@ -77,7 +77,8 @@ production build. Use it before proposing a release.
   will arrive in two years without context. Say why, not just what.
 - Commit subjects are sentences in the imperative, describing the change's
   intent rather than its mechanics: "Name what each advisory faults", not
-  "update spf_eval.go".
+  "update spf_eval.go". Never add a `Co-authored-by: Copilot` trailer to commit
+  messages.
 - Comments explain the reasoning that the code cannot. Do not comment what the
   next line plainly says.
 - Go: standard library, then third-party, then own-module imports, each in its
@@ -85,3 +86,4 @@ production build. Use it before proposing a release.
 - Angular: standalone components and signals only. `@if`/`@for`/`@switch`,
   never `*ngIf`/`*ngFor`. No `NgModule`.
 - Never hand-edit `app/bindings/`; regenerate it with `wails generate bindings -d app/bindings -ts -i`. It has silently drifted for an entire phase before.
+- Whenever a change alters visible UI surfaces or headline capabilities, update the Trawl website (`docs/index.html`), `README.md`, and the 2880x1840 Retina screenshots in `docs/screenshots/` (over the illustrative `northwind.example` estate) in the same work.

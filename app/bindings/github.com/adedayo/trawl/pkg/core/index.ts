@@ -5,5 +5,6 @@ export type {
     CreateProfileRequest,
     ProfileView,
     Scope,
-    UpdateProfileRequest
+    UpdateProfileRequest,
+    UpdateStatus
 } from "./models.js";

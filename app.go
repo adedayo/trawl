@@ -106,6 +106,11 @@ func (a *App) GetVersion() version.Info {
 	return version.Get()
 }
 
+// CheckForUpdate checks whether a newer stable release of Trawl is available.
+func (a *App) CheckForUpdate() core.UpdateStatus {
+	return a.core.CheckForUpdate(a.profileCtx())
+}
+
 // --- Scan profiles (Change 027) ---
 
 func (a *App) GetProfiles() ([]core.ProfileView, error) {

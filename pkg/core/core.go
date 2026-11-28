@@ -100,6 +100,11 @@ type Core struct {
 	feedIngest     *service.FeedIngestService
 	feedMu         sync.Mutex
 	findings       *service.FindingsService
+
+	updateMu        sync.Mutex
+	updateCached    UpdateStatus
+	updateCheckedAt time.Time
+	updateCacheURL  string
 }
 
 // New builds the application layer.

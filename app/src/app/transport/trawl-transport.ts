@@ -181,6 +181,15 @@ export interface BuildInfo {
   platform?: string;
 }
 
+export interface UpdateStatusUI {
+  currentVersion: string;
+  latestVersion?: string;
+  updateAvailable: boolean;
+  releaseUrl?: string;
+  checkedAt?: string;
+  error?: string;
+}
+
 /**
  * TrawlTransport is every operation the UI performs, expressed independently
  * of how it reaches the backend.
@@ -206,6 +215,7 @@ export interface TrawlTransport {
    * the useful answer.
    */
   getVersion(): Promise<BuildInfo | null>;
+  checkForUpdate(): Promise<UpdateStatusUI | null>;
 
   // Scan profiles (Change 027)
   getProfiles(): Promise<ScanProfileUI[]>;

@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://adedayo.github.io/trawl/">
-    <img src="docs/screenshots/executive.png" alt="Trawl Executive View showing four-state assessment coverage, CISA KEV findings, regressions, and prioritised exposure" width="900" />
+    <img src="docs/screenshots/executive.png" alt="Trawl Executive View showing Priority Action hero, four-state assessment coverage ring, Up next queue, CISA KEV findings, and regressions" width="900" />
   </a>
 </p>
 
@@ -82,6 +82,18 @@ two scans to see what is new, what was fixed and what got worse. A change
 caused by a scanner upgrade or a threat-feed update is labelled as such, so it
 is not mistaken for a change in your estate. See
 [docs/findings-history.md](docs/findings-history.md).
+
+**Multiple isolated scan profiles.** Track separate attack surfaces - such as
+subsidiaries, staging versus production, or distinct client reviews - inside one
+Trawl installation. Each profile keeps its own fail-closed scope authorisation,
+scan capability configuration, assets, findings, email posture, and history
+while sharing global KEV/EPSS/NVD caches.
+
+**In-app release update notices.** Trawl checks GitHub Releases periodically
+(cached for six hours) and shows a dismissible banner when a newer stable
+release is available, linking straight to the release notes and downloads. Set
+`TRAWL_DISABLE_UPDATE_CHECK=1` to disable update checks in air-gapped
+environments.
 
 **Plain-English explanations.** Every finding explains, without jargon, what was
 found, why it matters, how someone could abuse it, and what to do about it.

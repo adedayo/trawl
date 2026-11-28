@@ -173,6 +173,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	// that cannot state which binary it is running cannot be reasoned about
 	// when its results disagree with another instance's.
 	mux.HandleFunc("GET /api/v1/version", s.handleGetVersion)
+	mux.HandleFunc("GET /api/v1/update", s.handleCheckForUpdate)
 
 	// Scan profiles (Change 027). Literal /active routes are more specific than
 	// {id} and win in net/http's ServeMux.
@@ -450,6 +451,10 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 // the two deployments cannot disagree about what they are.
 func (s *server) handleGetVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, version.Get())
+}
+
+func (s *server) handleCheckForUpdate(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.core.CheckForUpdate(r.Context()))
 }
 
 func (s *server) handleGetAssets(w http.ResponseWriter, r *http.Request) {

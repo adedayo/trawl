@@ -4,7 +4,7 @@ import { findingHash, normalizeDetail, parseFindingHash } from './dashboard/find
 import { normalizeChangeSet } from './dashboard/history';
 import { RegressionUI } from './dashboard/estate';
 import { ThemeService } from './theme.service';
-import { AssessOptionsUI, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, createTransport, DEFAULT_SCAN_CONFIG, DiscoveryOptions, DiscoveryResult, ProposedDomain, ScanConfigUI, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI } from './transport';
+import { AssessOptionsUI, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, createTransport, DEFAULT_SCAN_CONFIG, DiscoveryOptions, DiscoveryResult, ProposedDomain, ScanConfigUI, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI, UpdateStatusUI } from './transport';
 
 /** The tabs of the shell. */
 export type AppTab = 'executive' | 'overview' | 'assets' | 'findings' | 'email' | 'secrets' | 'scope';
@@ -242,6 +242,55 @@ export class WailsIpcService {
    * it is pointed at.
    */
   public engineVersion = signal<string>('');
+
+  /** Latest release check status, populated lazily without blocking startup. */
+  public updateStatus = signal<UpdateStatusUI | null>(null);
+
+  private static readonly DISMISSED_UPDATE_KEY = 'trawl_dismissed_update_version';
+
+  public dismissedUpdateVersion = signal<string>(
+    typeof localStorage !== 'undefined'
+      ? (localStorage.getItem(WailsIpcService.DISMISSED_UPDATE_KEY) ?? '')
+      : ''
+  );
+
+  /** Non-null when a newer release is available and has not been dismissed. */
+  public visibleUpdate = computed<UpdateStatusUI | null>(() => {
+    const status = this.updateStatus();
+    if (!status?.updateAvailable || !status.latestVersion) {
+      return null;
+    }
+    if (status.latestVersion === this.dismissedUpdateVersion()) {
+      return null;
+    }
+    return status;
+  });
+
+  public dismissUpdateNotice(): void {
+    const latest = this.updateStatus()?.latestVersion;
+    if (!latest) {
+      return;
+    }
+    this.dismissedUpdateVersion.set(latest);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(WailsIpcService.DISMISSED_UPDATE_KEY, latest);
+      } catch {
+        // Ignore storage quota or private-mode restrictions.
+      }
+    }
+  }
+
+  public async refreshUpdateStatus(): Promise<void> {
+    try {
+      const status = await this.transport.checkForUpdate();
+      if (status) {
+        this.updateStatus.set(status);
+      }
+    } catch {
+      // Offline or air-gapped environments stay quiet rather than alarming.
+    }
+  }
 
   /**
    * When the view last received data it trusts.
@@ -1102,6 +1151,8 @@ export class WailsIpcService {
     if (info?.version) {
       this.engineVersion.set(info.version);
     }
+    // Check lazily for newer releases without delaying startup or failing refreshAll.
+    void this.refreshUpdateStatus();
   }
 
   // -------------------------------------------------------------------------

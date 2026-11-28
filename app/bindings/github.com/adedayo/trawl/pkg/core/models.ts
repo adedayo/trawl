@@ -93,3 +93,15 @@ export interface UpdateProfileRequest {
     "description": string;
     "scanConfig"?: store$0.ScanConfig | null;
 }
+
+/**
+ * UpdateStatus describes whether a newer Trawl release is available.
+ */
+export interface UpdateStatus {
+    "currentVersion": string;
+    "latestVersion"?: string;
+    "updateAvailable": boolean;
+    "releaseUrl"?: string;
+    "checkedAt"?: string;
+    "error"?: string;
+}

@@ -1,6 +1,6 @@
 import { Call, Events } from '@wailsio/runtime';
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingFilter, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from '../models/types';
-import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI } from './trawl-transport';
+import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI, UpdateStatusUI } from './trawl-transport';
 
 declare const window: any;
 
@@ -84,6 +84,10 @@ export class WailsTransport implements TrawlTransport {
 
   getVersion(): Promise<BuildInfo | null> {
     return this.call<BuildInfo | null>('GetVersion', null);
+  }
+
+  checkForUpdate(): Promise<UpdateStatusUI | null> {
+    return this.call<UpdateStatusUI | null>('CheckForUpdate', null);
   }
 
   getProfiles(): Promise<ScanProfileUI[]> {

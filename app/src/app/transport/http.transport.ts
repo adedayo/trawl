@@ -1,5 +1,5 @@
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingFilter, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from '../models/types';
-import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI } from './trawl-transport';
+import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI, UpdateStatusUI } from './trawl-transport';
 
 /**
  * HttpTransport speaks to the headless Trawl server over its REST API and
@@ -84,6 +84,10 @@ export class HttpTransport implements TrawlTransport {
 
   getVersion(): Promise<BuildInfo | null> {
     return this.get<BuildInfo | null>('/api/v1/version', null);
+  }
+
+  checkForUpdate(): Promise<UpdateStatusUI | null> {
+    return this.get<UpdateStatusUI | null>('/api/v1/update', null);
   }
 
   getProfiles(): Promise<ScanProfileUI[]> {

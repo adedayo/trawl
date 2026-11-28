@@ -51,6 +51,13 @@ export function AuthoriseProposedDomains(domains: string[] | null): $Cancellable
     return $Call.ByID(3570777148, domains);
 }
 
+/**
+ * CheckForUpdate checks whether a newer stable release of Trawl is available.
+ */
+export function CheckForUpdate(): $CancellablePromise<core$0.UpdateStatus> {
+    return $Call.ByID(2347956003);
+}
+
 export function CreateCalibrationExperiment(label: string): $CancellablePromise<store$0.CalibrationExperiment | null> {
     return $Call.ByID(3023232660, label);
 }
