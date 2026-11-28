@@ -10,7 +10,7 @@ info:
   description: "Continuous external attack surface monitoring and continuous external control validation."
   copyright: "Copyright © 2026 Adedayo Adetoye. Licensed under the Apache License 2.0."
   comments: "Continuous external attack surface monitoring and continuous external control validation."
-  version: "0.4.1"
+  version: "0.4.2"
 
 dev_mode:
   root_path: .
