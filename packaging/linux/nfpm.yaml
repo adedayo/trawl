@@ -27,8 +27,8 @@ homepage: https://github.com/adedayo/trawl
 license: Apache-2.0
 
 depends:
-  - libgtk-3-0
-  - libwebkit2gtk-4.1-0
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
 
 # RPM distributions name the same libraries differently. Without this, the
 # .rpm either declares dependencies that do not exist on the target or, worse,
@@ -36,8 +36,8 @@ depends:
 overrides:
   rpm:
     depends:
-      - gtk3
-      - webkit2gtk4.1
+      - gtk4
+      - webkitgtk6.0
 
 contents:
   - src: ./build/bin/Trawl

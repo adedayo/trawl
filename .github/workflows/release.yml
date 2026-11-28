@@ -369,7 +369,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev build-essential pkg-config \
+            libgtk-4-dev libwebkitgtk-6.0-dev build-essential pkg-config \
             fuse libfuse2 desktop-file-utils
 
       - uses: actions/setup-go@v5
