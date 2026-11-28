@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/adedayo/trawl/pkg/store"
@@ -11,17 +12,23 @@ import (
 
 func (s *SQLiteStore) GetAssets(ctx context.Context, status store.AssetStatus) ([]store.Asset, error) {
 	query := `SELECT id, type, value, status, discovery_source, confidence, first_seen, last_seen, COALESCE(metadata, '') FROM assets`
-	var rows *sql.Rows
-	var err error
+	var where []string
+	var args []any
 
-	if status != "" {
-		query += ` WHERE status = ? ORDER BY last_seen DESC`
-		rows, err = s.reader().QueryContext(ctx, query, status)
-	} else {
-		query += ` ORDER BY last_seen DESC`
-		rows, err = s.reader().QueryContext(ctx, query)
+	if !store.AllProfiles(ctx) {
+		where = append(where, `profile_id = ?`)
+		args = append(args, store.ProfileFrom(ctx))
 	}
+	if status != "" {
+		where = append(where, `status = ?`)
+		args = append(args, status)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	query += ` ORDER BY last_seen DESC`
 
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query assets: %w", err)
 	}
@@ -44,7 +51,12 @@ func (s *SQLiteStore) GetAssets(ctx context.Context, status store.AssetStatus) (
 
 func (s *SQLiteStore) GetAssetByID(ctx context.Context, id string) (*store.Asset, error) {
 	query := `SELECT id, type, value, status, discovery_source, confidence, first_seen, last_seen, COALESCE(metadata, '') FROM assets WHERE id = ?`
-	row := s.reader().QueryRowContext(ctx, query, id)
+	args := []any{id}
+	if !store.AllProfiles(ctx) {
+		query += ` AND profile_id = ?`
+		args = append(args, store.ProfileFrom(ctx))
+	}
+	row := s.reader().QueryRowContext(ctx, query, args...)
 
 	var a store.Asset
 	var firstSeen, lastSeen string
@@ -60,10 +72,13 @@ func (s *SQLiteStore) GetAssetByID(ctx context.Context, id string) (*store.Asset
 }
 
 func (s *SQLiteStore) SaveAsset(ctx context.Context, asset *store.Asset) error {
+	profileID := store.ProfileFrom(ctx)
+	asset.ID = store.ScopedAssetID(profileID, asset.ID)
+
 	query := `
-	INSERT INTO assets (id, type, value, status, discovery_source, confidence, first_seen, last_seen, metadata)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	ON CONFLICT(value) DO UPDATE SET
+	INSERT INTO assets (id, profile_id, type, value, status, discovery_source, confidence, first_seen, last_seen, metadata)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(profile_id, value) DO UPDATE SET
 		status = excluded.status,
 		confidence = excluded.confidence,
 		last_seen = excluded.last_seen,
@@ -80,6 +95,7 @@ func (s *SQLiteStore) SaveAsset(ctx context.Context, asset *store.Asset) error {
 
 	err := s.db.QueryRowContext(ctx, query,
 		asset.ID,
+		profileID,
 		asset.Type,
 		asset.Value,
 		asset.Status,
@@ -112,7 +128,7 @@ func (s *SQLiteStore) DeleteAsset(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM assets WHERE id = ?`, id)
+	res, err := tx.ExecContext(ctx, `DELETE FROM assets WHERE id = ? AND profile_id = ?`, id, store.ProfileFrom(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to delete asset %s: %w", id, err)
 	}

@@ -112,17 +112,55 @@ bump_json package.json
 bump_json app/package.json
 
 python3 - "$BARE" <<'PY'
-import json, sys, re
+import sys, re
 version = sys.argv[1]
-path = "wails.json"
+
+path = "build/config.yml"
 with open(path) as f:
     text = f.read()
-new, n = re.subn(r'("productVersion"\s*:\s*)"[^"]*"', r'\g<1>"%s"' % version, text, count=1)
+new, n = re.subn(r'(^\s*version:\s*)"[^"]*"', r'\g<1>"%s"' % version, text, count=1, flags=re.MULTILINE)
 if n != 1:
-    sys.exit("no info.productVersion in wails.json")
+    sys.exit("no info.version in build/config.yml")
 with open(path, "w") as f:
     f.write(new)
-print(f"  wails.json -> {version}")
+print(f"  {path} -> {version}")
+
+for plist in ("build/darwin/Info.plist", "build/darwin/Info.dev.plist"):
+    with open(plist) as f:
+        ptext = f.read()
+    for key in ("CFBundleVersion", "CFBundleShortVersionString"):
+        ptext, n = re.subn(
+            rf'(<key>{key}</key>\s*<string>)[^<]*(</string>)',
+            rf'\g<1>{version}\g<2>',
+            ptext,
+            count=1,
+        )
+        if n != 1:
+            sys.exit(f"no {key} in {plist}")
+    with open(plist, "w") as f:
+        f.write(ptext)
+    print(f"  {plist} -> {version}")
+
+win_info = "build/windows/info.json"
+with open(win_info) as f:
+    wtext = f.read()
+for field in ("file_version", "ProductVersion"):
+    wtext, n = re.subn(rf'("{field}"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', wtext, count=1)
+    if n != 1:
+        sys.exit(f"no {field} in {win_info}")
+with open(win_info, "w") as f:
+    f.write(wtext)
+print(f"  {win_info} -> {version}")
+
+nsh = "build/windows/nsis/wails_tools.nsh"
+with open(nsh) as f:
+    ntext = f.read()
+ntext, n = re.subn(r'(!define INFO_PRODUCTVERSION\s+)"[^"]*"', rf'\g<1>"{version}"', ntext, count=1)
+if n != 1:
+    sys.exit(f"no INFO_PRODUCTVERSION in {nsh}")
+with open(nsh, "w") as f:
+    f.write(ntext)
+print(f"  {nsh} -> {version}")
 PY
 
 # pkg/version's default stays "dev" on purpose. It is the value a build with no
@@ -138,13 +176,13 @@ echo "✔ engine and bundle build at ${VERSION}"
 
 if [ "${DRY_RUN}" = true ]; then
   step "Dry run — reverting version bump"
-  git checkout -- package.json app/package.json wails.json
+  git checkout -- package.json app/package.json build/config.yml build/darwin/Info.plist build/darwin/Info.dev.plist build/windows/info.json build/windows/nsis/wails_tools.nsh
   echo "✔ Everything that would gate ${VERSION} passed. Nothing was tagged."
   exit 0
 fi
 
 step "Committing and tagging"
-git add package.json app/package.json wails.json
+git add package.json app/package.json build/config.yml build/darwin/Info.plist build/darwin/Info.dev.plist build/windows/info.json build/windows/nsis/wails_tools.nsh
 
 # The manifests may already carry this version — most often when a previous
 # attempt at the same release committed the bump and then failed further on, as

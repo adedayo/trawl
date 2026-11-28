@@ -4,22 +4,30 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/adedayo/trawl/pkg/store"
 )
 
 func (s *SQLiteStore) GetFindings(ctx context.Context, assetID string) ([]store.Finding, error) {
 	query := `SELECT id, asset_id, title, COALESCE(description,''), severity, priority, COALESCE(cve,''), epss, kev_listed, COALESCE(status,'open'), category, COALESCE(proof,''), COALESCE(ai_annotation,''), first_seen, last_seen, resolved_at FROM findings`
-	var rows *sql.Rows
-	var err error
+	var where []string
+	var args []any
 
-	if assetID != "" {
-		query += ` WHERE asset_id = ? ORDER BY last_seen DESC`
-		rows, err = s.reader().QueryContext(ctx, query, assetID)
-	} else {
-		query += ` ORDER BY last_seen DESC`
-		rows, err = s.reader().QueryContext(ctx, query)
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
 	}
+	if assetID != "" {
+		where = append(where, `asset_id = ?`)
+		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	query += ` ORDER BY last_seen DESC`
+
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to query findings: %w", err)

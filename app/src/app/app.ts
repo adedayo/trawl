@@ -39,8 +39,9 @@ export class App implements OnInit, OnDestroy {
   activeTab = this.wailsIpc.activeTab;
 
   ngOnInit() {
-    this.wailsIpc.loadSettings();
+    void this.wailsIpc.loadSettings();
     void this.wailsIpc.refreshAll();
+    void this.wailsIpc.syncActiveProfile();
   }
 
   ngOnDestroy() {

@@ -11,8 +11,14 @@ import (
 )
 
 func (s *SQLiteStore) GetRegressions(ctx context.Context) ([]store.Regression, error) {
-	query := `SELECT id, asset_id, attribute_type, previous_value, current_value, consecutive_fails, confirmed_at FROM regressions ORDER BY confirmed_at DESC`
-	rows, err := s.reader().QueryContext(ctx, query)
+	query := `SELECT id, asset_id, attribute_type, previous_value, current_value, consecutive_fails, confirmed_at FROM regressions`
+	var args []any
+	if !store.AllProfiles(ctx) {
+		query += ` WHERE asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`
+		args = append(args, store.ProfileFrom(ctx))
+	}
+	query += ` ORDER BY confirmed_at DESC`
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query regressions: %w", err)
 	}
@@ -138,8 +144,14 @@ type emailDetails struct {
 }
 
 func (s *SQLiteStore) GetEmailPostures(ctx context.Context) ([]store.EmailPosture, error) {
-	query := `SELECT domain, dmarc_policy, priority, last_checked, controls, details FROM email_postures ORDER BY domain ASC`
-	rows, err := s.reader().QueryContext(ctx, query)
+	query := `SELECT domain, dmarc_policy, priority, last_checked, controls, details FROM email_postures`
+	var args []any
+	if !store.AllProfiles(ctx) {
+		query += ` WHERE profile_id = ?`
+		args = append(args, store.ProfileFrom(ctx))
+	}
+	query += ` ORDER BY domain ASC`
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query email postures: %w", err)
 	}
@@ -197,10 +209,11 @@ func (s *SQLiteStore) GetEmailPostures(ctx context.Context) ([]store.EmailPostur
 }
 
 func (s *SQLiteStore) SaveEmailPosture(ctx context.Context, ep *store.EmailPosture) error {
+	profileID := store.ProfileFrom(ctx)
 	query := `
-	INSERT INTO email_postures (domain, spf_valid, dkim_found, dmarc_policy, priority, last_checked, controls, details)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	ON CONFLICT(domain) DO UPDATE SET
+	INSERT INTO email_postures (profile_id, domain, spf_valid, dkim_found, dmarc_policy, priority, last_checked, controls, details)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(profile_id, domain) DO UPDATE SET
 		spf_valid = excluded.spf_valid,
 		dkim_found = excluded.dkim_found,
 		dmarc_policy = excluded.dmarc_policy,
@@ -251,6 +264,7 @@ func (s *SQLiteStore) SaveEmailPosture(ctx context.Context, ep *store.EmailPostu
 	}
 
 	_, err = s.db.ExecContext(ctx, query,
+		profileID,
 		ep.Domain,
 		spfInt,
 		dkimInt,

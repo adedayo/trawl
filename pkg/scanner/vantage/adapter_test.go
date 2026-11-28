@@ -183,13 +183,23 @@ func TestUnmappedSignalsAreRetained(t *testing.T) {
 		t.Error("an unknown identifier must be marked unmapped, not mapped")
 	}
 	// Provenance must be present either way, so a later reader can tell which
-	// registry was consulted when the decision was made.
+	// registry and vantage library version produced the observation.
+	wantLib := libraryVersion()
+	if wantLib == "" {
+		wantLib = "1.0.0"
+	}
+	if got.LibraryVersion != wantLib {
+		t.Errorf("result library version = %q, want %q", got.LibraryVersion, wantLib)
+	}
 	for id, o := range byID {
 		if o.RegistryVersion == "" {
 			t.Errorf("%s: registry version not recorded", id)
 		}
-		if o.LibraryVersion != "1.0.0" {
-			t.Errorf("%s: library version = %q, want 1.0.0", id, o.LibraryVersion)
+		if o.LibraryVersion == "" {
+			t.Errorf("%s: library version not recorded", id)
+		}
+		if o.LibraryVersion != got.LibraryVersion {
+			t.Errorf("%s: library version = %q, want %q", id, o.LibraryVersion, got.LibraryVersion)
 		}
 	}
 }

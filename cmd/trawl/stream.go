@@ -38,6 +38,7 @@ var streamedEvents = []event.EventType{
 	event.EventJobCompleted,
 	event.EventIngestReceived,
 	event.EventDataErased,
+	event.EventProfileUpdated,
 }
 
 func newBroadcaster(bus event.Bus) *broadcaster {

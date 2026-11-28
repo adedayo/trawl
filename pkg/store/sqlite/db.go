@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -144,7 +145,7 @@ func trimScheme(dsn string) string {
 // newer build and opened by an older one is accepted silently — every
 // individual query still succeeds, because the columns the old build knows
 // about are all still there — and the damage is discovered later, if at all.
-const schemaVersion = 11
+const schemaVersion = 12
 
 // ErrNewerSchema reports a database written by a build newer than this one.
 //
@@ -174,16 +175,28 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	}
 
 	schema := `
+	CREATE TABLE IF NOT EXISTS scan_profiles (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		description TEXT NOT NULL DEFAULT '',
+		scope_json TEXT NOT NULL DEFAULT '{}',
+		scan_config_json TEXT NOT NULL DEFAULT '{}',
+		created_at DATETIME NOT NULL,
+		updated_at DATETIME NOT NULL
+	);
+
 	CREATE TABLE IF NOT EXISTS assets (
 		id TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
 		type TEXT NOT NULL,
-		value TEXT NOT NULL UNIQUE,
+		value TEXT NOT NULL,
 		status TEXT NOT NULL,
 		discovery_source TEXT NOT NULL,
 		confidence REAL NOT NULL,
 		first_seen DATETIME NOT NULL,
 		last_seen DATETIME NOT NULL,
-		metadata TEXT
+		metadata TEXT,
+		UNIQUE(profile_id, value)
 	);
 
 	CREATE TABLE IF NOT EXISTS findings (
@@ -322,7 +335,8 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	);
 
 	CREATE TABLE IF NOT EXISTS email_postures (
-		domain TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
+		domain TEXT NOT NULL,
 		spf_valid INTEGER NOT NULL,
 		dkim_found INTEGER NOT NULL,
 		dmarc_policy TEXT NOT NULL,
@@ -336,11 +350,13 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		-- columns above are retained so an older build can still open the
 		-- database, and are written as a lossy mirror; these are the record.
 		controls TEXT,
-		details TEXT
+		details TEXT,
+		PRIMARY KEY(profile_id, domain)
 	);
 
 	CREATE TABLE IF NOT EXISTS jobs (
 		id TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
 		type TEXT NOT NULL,
 		status TEXT NOT NULL,
 		targets TEXT NOT NULL,
@@ -552,6 +568,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	CREATE TABLE IF NOT EXISTS finding_events (
 		seq INTEGER PRIMARY KEY AUTOINCREMENT,
 		id TEXT NOT NULL UNIQUE,
+		profile_id TEXT NOT NULL DEFAULT 'default',
 		finding_key TEXT NOT NULL,
 		source TEXT NOT NULL,
 		row_id TEXT NOT NULL,
@@ -579,6 +596,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	-- whether or not the asset it assessed was later removed.
 	CREATE TABLE IF NOT EXISTS scan_runs (
 		id TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
 		kind TEXT NOT NULL,
 		asset_id TEXT NOT NULL DEFAULT '',
 		profile TEXT NOT NULL DEFAULT '',
@@ -600,6 +618,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	-- Derived, and therefore prunable (history_summary_retention_days).
 	CREATE TABLE IF NOT EXISTS scan_summaries (
 		run_id TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
 		at DATETIME NOT NULL,
 		critical INTEGER NOT NULL,
 		high INTEGER NOT NULL,
@@ -704,6 +723,22 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 
 	`
 
+	// Rebuilding assets during a pre-v12 migration drops the old assets table,
+	// which would trigger ON DELETE CASCADE across every child table if
+	// foreign keys stayed enabled during the swap. SQLite only honours
+	// PRAGMA foreign_keys changes outside a transaction, so toggle it here on
+	// the single writer connection and verify PRAGMA foreign_key_check before
+	// committing.
+	rebuilding := found < 12
+	if rebuilding {
+		if _, err := s.db.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			return fmt.Errorf("disabling foreign keys for v12 migration: %w", err)
+		}
+		defer func() {
+			_, _ = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
+		}()
+	}
+
 	// The shape and the version it claims are set together, so a migration
 	// that fails partway cannot leave the database asserting a shape it does
 	// not have. SQLite's DDL is transactional, which is what makes this
@@ -721,8 +756,16 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	if err := addColumns(ctx, tx); err != nil {
 		return err
 	}
+	if err := s.migrateToV12(ctx, tx); err != nil {
+		return err
+	}
 	if err := s.seedBaselineEvents(ctx, tx); err != nil {
 		return err
+	}
+	if rebuilding {
+		if err := verifyForeignKeys(ctx, tx); err != nil {
+			return err
+		}
 	}
 	// PRAGMA user_version takes no bound parameter, so the value is
 	// interpolated. It is a constant in this file, not input.
@@ -731,6 +774,173 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	}
 
 	return tx.Commit()
+}
+
+// migrateToV12 performs the non-additive v11 -> v12 schema upgrade for Change
+// 027 (scan profiles). It rebuilds assets and email_postures when they still
+// hold pre-v12 single-estate uniqueness constraints, ensures profile indexes
+// exist, and seeds the built-in "default" scan profile with any pre-existing
+// scope_settings record.
+func colOrDefault(cols map[string]bool, name, fallback string) string {
+	if cols[name] {
+		return name
+	}
+	return fallback
+}
+
+func (s *SQLiteStore) migrateToV12(ctx context.Context, tx *sql.Tx) error {
+	assetCols, err := columnsOf(ctx, tx, "assets")
+	if err != nil {
+		return err
+	}
+	if !assetCols["profile_id"] {
+		copyAssets := fmt.Sprintf(`
+			CREATE TABLE assets_v12 (
+				id TEXT PRIMARY KEY,
+				profile_id TEXT NOT NULL DEFAULT 'default',
+				type TEXT NOT NULL,
+				value TEXT NOT NULL,
+				status TEXT NOT NULL,
+				discovery_source TEXT NOT NULL,
+				confidence REAL NOT NULL,
+				first_seen DATETIME NOT NULL,
+				last_seen DATETIME NOT NULL,
+				metadata TEXT,
+				UNIQUE(profile_id, value)
+			);
+			INSERT INTO assets_v12 (id, profile_id, type, value, status, discovery_source, confidence, first_seen, last_seen, metadata)
+			SELECT id, 'default', %s, %s, %s, %s, %s, %s, %s, %s
+			FROM assets;
+			DROP TABLE assets;
+			ALTER TABLE assets_v12 RENAME TO assets;
+		`,
+			colOrDefault(assetCols, "type", "'domain'"),
+			colOrDefault(assetCols, "value", "id"),
+			colOrDefault(assetCols, "status", "'active'"),
+			colOrDefault(assetCols, "discovery_source", "'migrated'"),
+			colOrDefault(assetCols, "confidence", "1.0"),
+			colOrDefault(assetCols, "first_seen", "'1970-01-01T00:00:00Z'"),
+			colOrDefault(assetCols, "last_seen", "'1970-01-01T00:00:00Z'"),
+			colOrDefault(assetCols, "metadata", "NULL"),
+		)
+		if _, err := tx.ExecContext(ctx, copyAssets); err != nil {
+			return fmt.Errorf("rebuilding assets for scan profiles: %w", err)
+		}
+	}
+
+	emailCols, err := columnsOf(ctx, tx, "email_postures")
+	if err != nil {
+		return err
+	}
+	if !emailCols["profile_id"] {
+		copyEmail := fmt.Sprintf(`
+			CREATE TABLE email_postures_v12 (
+				profile_id TEXT NOT NULL DEFAULT 'default',
+				domain TEXT NOT NULL,
+				spf_valid INTEGER NOT NULL,
+				dkim_found INTEGER NOT NULL,
+				dmarc_policy TEXT NOT NULL,
+				priority TEXT NOT NULL,
+				last_checked DATETIME NOT NULL,
+				mta_sts_found INTEGER DEFAULT 0,
+				mta_sts_mode TEXT,
+				dnssec_valid INTEGER DEFAULT 0,
+				dane_valid INTEGER DEFAULT 0,
+				controls TEXT,
+				details TEXT,
+				PRIMARY KEY(profile_id, domain)
+			);
+			INSERT INTO email_postures_v12 (
+				profile_id, domain, spf_valid, dkim_found, dmarc_policy, priority,
+				last_checked, mta_sts_found, mta_sts_mode, dnssec_valid, dane_valid, controls, details
+			)
+			SELECT
+				'default', domain, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+			FROM email_postures;
+			DROP TABLE email_postures;
+			ALTER TABLE email_postures_v12 RENAME TO email_postures;
+		`,
+			colOrDefault(emailCols, "spf_valid", "0"),
+			colOrDefault(emailCols, "dkim_found", "0"),
+			colOrDefault(emailCols, "dmarc_policy", "''"),
+			colOrDefault(emailCols, "priority", "'info'"),
+			colOrDefault(emailCols, "last_checked", "'1970-01-01T00:00:00Z'"),
+			colOrDefault(emailCols, "mta_sts_found", "0"),
+			colOrDefault(emailCols, "mta_sts_mode", "NULL"),
+			colOrDefault(emailCols, "dnssec_valid", "0"),
+			colOrDefault(emailCols, "dane_valid", "0"),
+			colOrDefault(emailCols, "controls", "NULL"),
+			colOrDefault(emailCols, "details", "NULL"),
+		)
+		if _, err := tx.ExecContext(ctx, copyEmail); err != nil {
+			return fmt.Errorf("rebuilding email_postures for scan profiles: %w", err)
+		}
+	}
+
+	indexes := []string{
+		`CREATE INDEX IF NOT EXISTS idx_assets_profile ON assets(profile_id, status)`,
+		`CREATE INDEX IF NOT EXISTS idx_email_postures_profile ON email_postures(profile_id, domain)`,
+		`CREATE INDEX IF NOT EXISTS idx_finding_events_profile ON finding_events(profile_id, finding_key, seq)`,
+		`CREATE INDEX IF NOT EXISTS idx_scan_runs_profile ON scan_runs(profile_id, finished_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_scan_summaries_profile ON scan_summaries(profile_id, at)`,
+		`CREATE INDEX IF NOT EXISTS idx_jobs_profile ON jobs(profile_id, type, status, created_at)`,
+	}
+	for _, stmt := range indexes {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("creating profile index: %w", err)
+		}
+	}
+
+	var profileCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scan_profiles`).Scan(&profileCount); err != nil {
+		return fmt.Errorf("counting scan_profiles: %w", err)
+	}
+	if profileCount == 0 {
+		scopeJSON := "{}"
+		var existingScope sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'scope_settings'`).Scan(&existingScope)
+		if err != nil && err != sql.ErrNoRows {
+			return fmt.Errorf("reading legacy scope_settings: %w", err)
+		}
+		if existingScope.Valid && strings.TrimSpace(existingScope.String) != "" {
+			scopeJSON = existingScope.String
+		}
+		cfgJSON, err := json.Marshal(store.DefaultScanConfig())
+		if err != nil {
+			return fmt.Errorf("encoding default scan config: %w", err)
+		}
+		nowStr := formatTS(s.now())
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO scan_profiles (id, name, description, scope_json, scan_config_json, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			store.DefaultProfileID,
+			store.DefaultProfileName,
+			"Default attack surface profile.",
+			scopeJSON,
+			string(cfgJSON),
+			nowStr,
+			nowStr,
+		); err != nil {
+			return fmt.Errorf("seeding default scan profile: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func verifyForeignKeys(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return fmt.Errorf("checking foreign keys: %w", err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var table, parent string
+		var rowid, fkid sql.NullInt64
+		_ = rows.Scan(&table, &rowid, &parent, &fkid)
+		return fmt.Errorf("foreign key violation after migration in %s referencing %s (rowid %d)", table, parent, rowid.Int64)
+	}
+	return rows.Err()
 }
 
 func (s *SQLiteStore) userVersion(ctx context.Context) (int, error) {
@@ -774,6 +984,18 @@ var addedColumns = map[string]map[string]string{
 		"last_seen":   "DATETIME",
 		"status":      "TEXT NOT NULL DEFAULT 'open'",
 		"resolved_at": "DATETIME",
+	},
+	"finding_events": {
+		"profile_id": "TEXT NOT NULL DEFAULT 'default'",
+	},
+	"scan_runs": {
+		"profile_id": "TEXT NOT NULL DEFAULT 'default'",
+	},
+	"scan_summaries": {
+		"profile_id": "TEXT NOT NULL DEFAULT 'default'",
+	},
+	"jobs": {
+		"profile_id": "TEXT NOT NULL DEFAULT 'default'",
 	},
 }
 
@@ -866,11 +1088,9 @@ func columnsOf(ctx context.Context, tx *sql.Tx, table string) (map[string]bool, 
 // clearing settings would revoke the authorisation the operator granted —
 // neither is data this engine discovered, and neither is the operator's to
 // lose by pressing a button labelled "start over".
-var erasedTables = []string{
-	"finding_events",
-	"scan_summaries",
-	"scan_runs",
-	"candidate_enrichments",
+// assetScopedErasedTables hold rows hanging off assets(id). Cleared before
+// assets itself so erasure does not silently rely on foreign-key cascades.
+var assetScopedErasedTables = []string{
 	"candidate_findings",
 	"asset_software",
 	"findings",
@@ -883,12 +1103,12 @@ var erasedTables = []string{
 	"assessment_runs",
 	"asset_attribution",
 	"attribution_provenance",
-	"email_postures",
-	"jobs",
-	"assets",
+	"service_observations",
 }
 
-// EraseDiscoveredData clears the estate in a single transaction.
+// EraseDiscoveredData clears the target profile's discovered estate in a single
+// transaction while preserving its scan_profiles record (scope authorisation
+// and scan configuration), global reference data, and every other profile.
 func (s *SQLiteStore) EraseDiscoveredData(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -898,14 +1118,47 @@ func (s *SQLiteStore) EraseDiscoveredData(ctx context.Context) error {
 	// leaves the estate as it was rather than half-erased.
 	defer func() { _ = tx.Rollback() }()
 
-	for _, table := range erasedTables {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-			return fmt.Errorf("failed to erase %s: %w", table, err)
-		}
+	if err := eraseProfileDataTx(ctx, tx, store.ProfileFrom(ctx)); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("failed to commit erase: %w", err)
+	}
+	return nil
+}
+
+func eraseProfileDataTx(ctx context.Context, tx *sql.Tx, profileID string) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM candidate_enrichments
+		WHERE candidate_id IN (
+			SELECT id FROM candidate_findings WHERE asset_id IN (SELECT id FROM assets WHERE profile_id = ?)
+		)`, profileID); err != nil {
+		return fmt.Errorf("failed to erase candidate_enrichments: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM finding_enrichments
+		WHERE finding_id IN (
+			SELECT id FROM findings WHERE asset_id IN (SELECT id FROM assets WHERE profile_id = ?)
+		)`, profileID); err != nil {
+		return fmt.Errorf("failed to erase finding_enrichments: %w", err)
+	}
+	for _, table := range []string{"finding_events", "scan_summaries", "scan_runs"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE profile_id = ?", profileID); err != nil {
+			return fmt.Errorf("failed to erase %s: %w", table, err)
+		}
+	}
+	for _, table := range assetScopedErasedTables {
+		if _, err := tx.ExecContext(ctx,
+			"DELETE FROM "+table+" WHERE asset_id IN (SELECT id FROM assets WHERE profile_id = ?)",
+			profileID); err != nil {
+			return fmt.Errorf("failed to erase %s: %w", table, err)
+		}
+	}
+	for _, table := range []string{"email_postures", "jobs", "assets"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE profile_id = ?", profileID); err != nil {
+			return fmt.Errorf("failed to erase %s: %w", table, err)
+		}
 	}
 	return nil
 }

@@ -1,10 +1,10 @@
-import { DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from './models/types';
 import { findingHash, normalizeDetail, parseFindingHash } from './dashboard/findings';
 import { normalizeChangeSet } from './dashboard/history';
 import { RegressionUI } from './dashboard/estate';
 import { ThemeService } from './theme.service';
-import { AssessOptionsUI, CalibrationExperiment, CalibrationReportRow, createTransport, DiscoveryOptions, DiscoveryResult, ProposedDomain, Scope, TrawlTransport } from './transport';
+import { AssessOptionsUI, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, createTransport, DEFAULT_SCAN_CONFIG, DiscoveryOptions, DiscoveryResult, ProposedDomain, ScanConfigUI, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI } from './transport';
 
 /** The tabs of the shell. */
 export type AppTab = 'executive' | 'overview' | 'assets' | 'findings' | 'email' | 'secrets' | 'scope';
@@ -304,6 +304,18 @@ export class WailsIpcService {
     this.scanStatusTone.set(tone);
   }
 
+  // Scan Profile State (Change 027)
+  public profiles = signal<ScanProfileUI[]>([]);
+  public activeProfileId = signal<string>('default');
+  public activeProfile = computed<ScanProfileUI | null>(
+    () => this.profiles().find(p => p.id === this.activeProfileId()) ?? null
+  );
+  public activeProfileName = computed<string>(() => this.activeProfile()?.name || 'Default');
+  public activeScanConfig = computed<ScanConfigUI>(
+    () => this.activeProfile()?.scanConfig ?? { ...DEFAULT_SCAN_CONFIG }
+  );
+  public switchingProfile = signal<boolean>(false);
+
   // Scope State
   public seedDomainsList = signal<string[]>([]);
   public seedCidrsList = signal<string[]>([]);
@@ -332,19 +344,48 @@ export class WailsIpcService {
   /** The outcome of the last discovery pass, including partial-result notes. */
   public lastDiscovery = signal<DiscoveryResult | null>(null);
 
+  /**
+   * Reports whether a backend event payload applies to the profile currently
+   * displayed in the dashboard. Legacy payloads with no profileId still apply.
+   */
+  private belongsToActiveProfile(payload: any): boolean {
+    const pid = payload?.profileId;
+    if (!pid) {
+      return true;
+    }
+    return pid === this.activeProfileId();
+  }
+
   constructor() {
     this.initFindingAddress();
 
-    this.transport.on('asset:updated', () => this.refreshAssets());
+    this.transport.on('asset:updated', (payload: any) => {
+      if (!this.belongsToActiveProfile(payload)) {
+        void this.refreshProfiles();
+        return;
+      }
+      void this.refreshAssets();
+      void this.refreshProfiles();
+    });
 
     this.transport.on('finding:new', (payload: any) => {
+      if (!this.belongsToActiveProfile(payload)) {
+        void this.refreshProfiles();
+        return;
+      }
       void this.refreshFindingIndex();
       if (payload?.assetId) {
-        this.refreshFindings(payload.assetId);
+        void this.refreshFindings(payload.assetId);
       }
     });
 
     this.transport.on('scan:progress', (payload: any) => {
+      if (!this.belongsToActiveProfile(payload)) {
+        if (payload?.phase === 'complete') {
+          void this.refreshProfiles();
+        }
+        return;
+      }
       if (payload?.phase === 'service-probe-started') {
         this.setScanStatus(`Service sweep started (${payload.profile})…`);
       }
@@ -372,11 +413,22 @@ export class WailsIpcService {
       }
     });
 
-    this.transport.on('scan:complete', (payload: any) => this.onScanComplete(payload));
+    this.transport.on('scan:complete', (payload: any) => {
+      if (!this.belongsToActiveProfile(payload)) {
+        void this.refreshProfiles();
+        return;
+      }
+      this.onScanComplete(payload);
+    });
 
     // A regression is confirmed by the engine, not derived here, so the view
     // learns about it the same way it learns about a finding.
-    this.transport.on('regression:new', () => this.refreshRegressions());
+    this.transport.on('regression:new', (payload: any) => {
+      if (!this.belongsToActiveProfile(payload)) {
+        return;
+      }
+      void this.refreshRegressions();
+    });
 
     // The transport reports a dropped stream rather than repairing it. The
     // view must say so: a dashboard that silently stops updating leaves the
@@ -384,13 +436,24 @@ export class WailsIpcService {
     this.transport.on('stream:down', () => this.streamHealthy.set(false));
     this.transport.on('stream:up', () => {
       this.streamHealthy.set(true);
-      this.refreshAll();
+      void this.refreshProfiles();
+      void this.refreshAll();
     });
 
     // Another client — or another window onto the same engine — may have
     // erased the estate. Reloading from the store keeps this view honest
     // rather than showing data the backend no longer holds.
-    this.transport.on('data:erased', () => this.refreshAll());
+    this.transport.on('data:erased', (payload: any) => {
+      void this.refreshProfiles();
+      if (!this.belongsToActiveProfile(payload)) {
+        return;
+      }
+      void this.refreshAll();
+    });
+
+    this.transport.on('profile:updated', () => {
+      void this.refreshProfiles();
+    });
   }
 
   /**
@@ -487,7 +550,8 @@ export class WailsIpcService {
       this.refreshSecretFindings(),
       this.refreshEmailPostures(),
       this.refreshAssessments(),
-      this.refreshFindingViews()
+      this.refreshFindingViews(),
+      this.refreshProfiles()
     ]);
 
     // Mid-portfolio, refresh the views but leave the status alone: the run is
@@ -519,9 +583,108 @@ export class WailsIpcService {
     setTimeout(() => this.scanStatusMessage.set(''), 8000);
   }
 
+  /**
+   * Loads scan profiles and reconciles the persisted active profile. If the
+   * backend's persisted active profile differs from the initial default,
+   * switches the transport header and reloads scope and estate views for it.
+   */
+  public async syncActiveProfile(): Promise<void> {
+    try {
+      const [activeId, list] = await Promise.all([
+        this.transport.getActiveProfileId().catch(() => 'default'),
+        this.transport.getProfiles().catch(() => [])
+      ]);
+      this.profiles.set(list);
+      const resolved = activeId || list[0]?.id || 'default';
+      const changed = resolved !== this.activeProfileId();
+      this.activeProfileId.set(resolved);
+      this.transport.setClientProfileId?.(resolved);
+      if (changed) {
+        await Promise.all([this.loadSettings(), this.refreshAll()]);
+      }
+    } catch {
+      // Leave the default profile in place if the profile endpoints are
+      // unavailable (e.g. talking to an older server).
+    }
+  }
+
+  public async refreshProfiles(): Promise<ScanProfileUI[]> {
+    const list = (await this.transport.getProfiles()) || [];
+    this.profiles.set(list);
+    return list;
+  }
+
+  /**
+   * Switches the active scan profile and reloads every estate view and scope
+   * record for the selected profile.
+   */
+  public async switchProfile(id: string): Promise<void> {
+    const target = (id || '').trim();
+    if (!target) {
+      return;
+    }
+    this.switchingProfile.set(true);
+    try {
+      this.transport.setClientProfileId?.(target);
+      await this.transport.setActiveProfileId(target);
+      this.activeProfileId.set(target);
+      this.closeFinding({ restoreTab: false });
+      this.assessmentProgress.set(null);
+      this.lastDiscovery.set(null);
+      this.lastPartialTargets.set([]);
+      await Promise.all([this.refreshProfiles(), this.loadSettings(), this.refreshAll()]);
+    } finally {
+      this.switchingProfile.set(false);
+    }
+  }
+
+  public async createProfile(req: CreateProfileRequestUI, switchTo = true): Promise<ScanProfileUI> {
+    const created = await this.transport.createProfile(req);
+    await this.refreshProfiles();
+    if (switchTo) {
+      await this.switchProfile(created.id);
+    }
+    return created;
+  }
+
+  public async updateProfile(id: string, req: UpdateProfileRequestUI): Promise<ScanProfileUI> {
+    const updated = await this.transport.updateProfile(id, req);
+    await this.refreshProfiles();
+    return updated;
+  }
+
+  public async duplicateProfile(id: string, newName = '', switchTo = true): Promise<ScanProfileUI> {
+    const copy = await this.transport.duplicateProfile(id, newName);
+    await this.refreshProfiles();
+    if (switchTo) {
+      await this.switchProfile(copy.id);
+    }
+    return copy;
+  }
+
+  public async deleteProfile(id: string): Promise<void> {
+    const wasActive = id === this.activeProfileId();
+    await this.transport.deleteProfile(id);
+    const remaining = await this.refreshProfiles();
+    if (wasActive) {
+      const nextId = remaining[0]?.id || (await this.transport.getActiveProfileId().catch(() => 'default'));
+      await this.switchProfile(nextId);
+    }
+  }
+
   public async loadSettings(): Promise<void> {
     const scope = await this.transport.getScope();
     if (!scope) {
+      this.seedDomainsList.set([]);
+      this.seedCidrsList.set([]);
+      this.seedReposList.set([]);
+      this.consentedEndpoints.set([]);
+      this.isAuthorized.set(false);
+      this.signerName.set('');
+      this.signerTitle.set('');
+      this.authorizationDate.set('');
+      this.proposedDomains.set([]);
+      this.dismissedDomains.set([]);
       return;
     }
     this.seedDomainsList.set(scope.seedDomainsList || []);
@@ -548,6 +711,7 @@ export class WailsIpcService {
       authorizationDate: this.authorizationDate()
     };
     await this.transport.saveScope(scope);
+    void this.refreshProfiles();
   }
 
   public async refreshAssets(status: string = ''): Promise<void> {
@@ -873,7 +1037,7 @@ export class WailsIpcService {
    */
   public async eraseDiscoveredData(): Promise<void> {
     await this.transport.eraseDiscoveredData();
-    await this.refreshAll();
+    await Promise.all([this.refreshProfiles(), this.refreshAll()]);
   }
 
   /**

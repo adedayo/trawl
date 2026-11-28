@@ -263,6 +263,7 @@ const (
 // entrypoints, which were written against a document-store shape.
 type Job struct {
 	ID          string     `json:"_id"`
+	ProfileID   string     `json:"profileId,omitempty"`
 	Type        string     `json:"type"` // "discovery" | "scan" | "secret_scan"
 	Status      JobStatus  `json:"status"`
 	Targets     []string   `json:"targets"`
@@ -274,6 +275,7 @@ type Job struct {
 
 // Store defines the interface for Trawl's universal storage engine.
 type Store interface {
+	ProfileStore
 	FeedStore
 	ExposureHistoryStore
 	CalibrationStore

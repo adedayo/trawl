@@ -68,8 +68,9 @@ func (s *SecretScanner) ScanRepo(ctx context.Context, repoURL string) error {
 
 	if s.eventBus != nil {
 		s.eventBus.Publish(ctx, event.Event{
-			Type:    event.EventAssetUpdated,
-			Payload: repoAsset,
+			Type:      event.EventAssetUpdated,
+			ProfileID: store.ProfileFrom(ctx),
+			Payload:   repoAsset,
 		})
 	}
 
@@ -140,8 +141,9 @@ func (s *SecretScanner) ScanRepo(ctx context.Context, repoURL string) error {
 		// Emit event to stream to UI
 		if s.eventBus != nil && !known[sf.ID] {
 			s.eventBus.Publish(ctx, event.Event{
-				Type:    event.EventFindingNew,
-				Payload: sf,
+				Type:      event.EventFindingNew,
+				ProfileID: store.ProfileFrom(ctx),
+				Payload:   sf,
 			})
 		}
 	}

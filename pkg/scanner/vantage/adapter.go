@@ -496,10 +496,13 @@ func (a *Adapter) observer(ctx context.Context, req Request) func(vaudit.Progres
 		if p.Phase != vaudit.PhaseCheckCompleted {
 			return
 		}
+		profileID := store.ProfileFrom(ctx)
 		a.bus.Publish(ctx, event.Event{
 			Type:      event.EventScanProgress,
+			ProfileID: profileID,
 			Timestamp: a.now(),
 			Payload: ProgressPayload{
+				ProfileID:   profileID,
 				AssetID:     req.AssetID,
 				Domain:      p.Target,
 				Check:       p.Check,
@@ -513,6 +516,7 @@ func (a *Adapter) observer(ctx context.Context, req Request) func(vaudit.Progres
 
 // ProgressPayload is the event bus payload for assessment progress.
 type ProgressPayload struct {
+	ProfileID   string              `json:"profileId,omitempty"`
 	AssetID     string              `json:"assetId"`
 	Domain      string              `json:"domain"`
 	Check       string              `json:"check"`

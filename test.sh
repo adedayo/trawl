@@ -162,25 +162,26 @@ else
 fi
 
 if [ "${WITH_DESKTOP}" = true ]; then
-  step "Wails — desktop application build"
+  step "Wails v3 — desktop application build"
   export PATH="${PATH}:$(go env GOPATH)/bin"
-  if ! command -v wails > /dev/null; then
-    echo "FAIL: wails CLI not found. Install with:" >&2
-    echo "  go install github.com/wailsapp/wails/v2/cmd/wails@latest" >&2
+  WAILS_BIN="$(command -v wails3 || command -v wails || true)"
+  if [ -z "${WAILS_BIN}" ]; then
+    echo "FAIL: Wails v3 CLI not found. Install with:" >&2
+    echo "  go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0" >&2
     exit 1
   fi
-  wails build > /dev/null
+  "${WAILS_BIN}" build > /dev/null
   echo "✔ desktop application builds"
 
   # Regenerated bindings that differ from the committed ones mean the frontend
   # is calling a backend surface that no longer matches. Catch it here rather
   # than as a runtime "method not found" in the packaged app.
-  if ! git diff --quiet -- app/wailsjs; then
-    echo "FAIL: Wails bindings in app/wailsjs are stale — commit the regenerated files:" >&2
-    git diff --stat -- app/wailsjs >&2
+  if ! git diff --quiet -- app/bindings; then
+    echo "FAIL: Wails v3 bindings in app/bindings are stale — commit the regenerated files:" >&2
+    git diff --stat -- app/bindings >&2
     exit 1
   fi
-  echo "✔ committed Wails bindings match the bound Go methods"
+  echo "✔ committed Wails v3 bindings match the bound Go methods"
 else
   echo ""
   echo "  (skipping desktop build — pass --desktop to include it)"

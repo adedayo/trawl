@@ -111,7 +111,8 @@ func (s *FeedIngestService) snapshotFromStore(latest *store.FeedSnapshot, stored
 }
 
 func (s *FeedIngestService) referencedCVEs(ctx context.Context) ([]string, error) {
-	findings, err := s.store.GetFindings(ctx, "")
+	allCtx := store.WithAllProfiles(ctx)
+	findings, err := s.store.GetFindings(allCtx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +122,7 @@ func (s *FeedIngestService) referencedCVEs(ctx context.Context) ([]string, error
 			cves = append(cves, f.CVE)
 		}
 	}
-	candidates, err := s.store.GetCandidateFindings(ctx, "")
+	candidates, err := s.store.GetCandidateFindings(allCtx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -134,10 +135,11 @@ func (s *FeedIngestService) referencedCVEs(ctx context.Context) ([]string, error
 }
 
 func (s *FeedIngestService) recordFetchFailure(ctx context.Context, name feed.Name, failedAt time.Time, fetchErr error) error {
+	allCtx := store.WithAllProfiles(ctx)
 	if err := s.store.RecordFeedFailure(ctx, string(name), failedAt, fetchErr.Error()); err != nil {
 		return err
 	}
-	findings, err := s.store.GetFindings(ctx, "")
+	findings, err := s.store.GetFindings(allCtx, "")
 	if err != nil {
 		return err
 	}
@@ -164,7 +166,7 @@ func (s *FeedIngestService) recordFetchFailure(ctx context.Context, name feed.Na
 			return err
 		}
 	}
-	candidates, err := s.store.GetCandidateFindings(ctx, "")
+	candidates, err := s.store.GetCandidateFindings(allCtx, "")
 	if err != nil {
 		return err
 	}
@@ -301,8 +303,9 @@ func (s *FeedIngestService) evaluate(ctx context.Context, snapshot *feed.Snapsho
 	ctx = store.WithRun(ctx, store.RunRef{
 		ID: runID, Kind: store.RunFeedRefresh, Cause: store.CauseFeed, SnapshotID: snapshot.ID,
 	})
+	allCtx := store.WithAllProfiles(ctx)
 
-	findings, err := s.store.GetFindings(ctx, "")
+	findings, err := s.store.GetFindings(allCtx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +400,7 @@ func (s *FeedIngestService) evaluate(ctx context.Context, snapshot *feed.Snapsho
 		}
 	}
 
-	candidates, err := s.store.GetCandidateFindings(ctx, "")
+	candidates, err := s.store.GetCandidateFindings(allCtx, "")
 	if err != nil {
 		return nil, err
 	}

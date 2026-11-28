@@ -1,0 +1,47 @@
+version: '3'
+
+vars:
+  APP_NAME: "Trawl"
+  BIN_DIR: "build/bin"
+  FRONTEND_DIR: "app"
+  DEV_PORT: '{{.WAILS_VITE_PORT | default 4200}}'
+  GOOS: '{{.GOOS | default OS}}'
+  WAILS_CLI:
+    sh: 'command -v wails3 >/dev/null 2>&1 && echo wails3 || echo wails'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the desktop application
+    cmds:
+      - task: "{{.GOOS}}:build"
+        vars:
+          ARCH: '{{.ARCH}}'
+          DEV: '{{.DEV}}'
+          OUTPUT: '{{.OUTPUT}}'
+          EXTRA_TAGS: '{{.EXTRA_TAGS}}'
+          EXTRA_LDFLAGS: '{{.EXTRA_LDFLAGS}}'
+
+  package:
+    summary: Packages a production build of the desktop application
+    cmds:
+      - task: "{{.GOOS}}:package"
+        vars:
+          ARCH: '{{.ARCH}}'
+          EXTRA_TAGS: '{{.EXTRA_TAGS}}'
+          EXTRA_LDFLAGS: '{{.EXTRA_LDFLAGS}}'
+
+  run:
+    summary: Runs the desktop application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the desktop application in development mode
+    cmds:
+      - '{{.WAILS_CLI}} dev -config ./build/config.yml -port {{.DEV_PORT}}'

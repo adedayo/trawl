@@ -1,20 +1,300 @@
 <div [class]="theme() === 'dark' ? 'bg-slate-900/90 border border-slate-800 rounded-xl p-8 shadow-2xl max-w-4xl mx-auto space-y-8' : 'bg-white border border-slate-200 rounded-xl p-8 shadow-md max-w-4xl mx-auto space-y-8'">
   
   <div [class]="theme() === 'dark' ? 'border-b border-slate-800 pb-4' : 'border-b border-slate-200 pb-4'">
-    <div class="flex items-center space-x-3">
-      <div [class]="theme() === 'dark' ? 'p-2 rounded-lg bg-cyan-950 border border-cyan-800 text-cyan-400' : 'p-2 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-700'">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+    <div class="flex items-start justify-between gap-4">
+      <div class="flex items-center space-x-3 min-w-0">
+        <div [class]="theme() === 'dark' ? 'p-2 rounded-lg bg-cyan-950 border border-cyan-800 text-cyan-400 shrink-0' : 'p-2 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-700 shrink-0'">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        </div>
+        <div class="min-w-0">
+          <h2 [class]="theme() === 'dark' ? 'text-lg font-bold text-white' : 'text-lg font-bold text-slate-900'">Scan Profiles &amp; Target Scope Authorization</h2>
+          <p [class]="theme() === 'dark' ? 'text-xs text-slate-400' : 'text-xs text-slate-500'">Track separate attack surfaces as isolated scan profiles, each with its own scan configuration and signed scope bounds.</p>
+        </div>
+      </div>
+      <button (click)="showCreateProfile.set(!showCreateProfile())"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition">
+        {{ showCreateProfile() ? 'Close New Profile' : '+ New Scan Profile' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Section 0: Scan Profiles -->
+  <div class="space-y-4">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <h3 [class]="theme() === 'dark' ? 'font-bold text-sm text-slate-200 uppercase tracking-wider' : 'font-bold text-sm text-slate-800 uppercase tracking-wider'">
+        Attack Surface Scan Profiles
+      </h3>
+      @if (activeProfile(); as current) {
+        <div class="flex items-center gap-2">
+          <button (click)="openEditProfileDetails()"
+            [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition' : 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-medium transition'">
+            Edit Details
+          </button>
+          <button (click)="duplicateActiveProfile()"
+            [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition' : 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-medium transition'">
+            Duplicate
+          </button>
+          <button (click)="requestDeleteProfile()"
+            [disabled]="!canDeleteActiveProfile() || deletingProfile()"
+            [title]="canDeleteActiveProfile() ? 'Delete this scan profile and its discovered data' : 'At least one scan profile must remain'"
+            [class]="theme() === 'dark' ? 'px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-900 text-rose-300 text-xs font-medium transition disabled:opacity-40' : 'px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-medium transition disabled:opacity-40'">
+            Delete Profile
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- Profile cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      @for (profile of profiles(); track profile.id) {
+        <button type="button" (click)="selectProfile(profile.id)"
+          [disabled]="switchingProfile()"
+          [class]="profile.id === activeProfileId()
+            ? (theme() === 'dark' ? 'text-left p-3.5 rounded-xl border-2 border-cyan-500 bg-cyan-950/40 transition' : 'text-left p-3.5 rounded-xl border-2 border-cyan-600 bg-cyan-50/70 transition')
+            : (theme() === 'dark' ? 'text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-600 transition' : 'text-left p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-slate-400 transition')">
+          <div class="flex items-center justify-between gap-2">
+            <span [class]="theme() === 'dark' ? 'text-xs font-bold text-white truncate' : 'text-xs font-bold text-slate-900 truncate'">
+              {{ profile.name }}
+            </span>
+            @if (profile.scope?.isAuthorized) {
+              <span [class]="theme() === 'dark' ? 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-950 border border-emerald-800 text-emerald-300' : 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700'">
+                Authorized
+              </span>
+            } @else {
+              <span [class]="theme() === 'dark' ? 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-950 border border-amber-800 text-amber-300' : 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 border border-amber-200 text-amber-700'">
+                Unsigned
+              </span>
+            }
+          </div>
+          @if (profile.description) {
+            <p [class]="theme() === 'dark' ? 'text-[11px] text-slate-400 mt-1 line-clamp-2' : 'text-[11px] text-slate-500 mt-1 line-clamp-2'">
+              {{ profile.description }}
+            </p>
+          }
+          <div [class]="theme() === 'dark' ? 'mt-2 flex items-center gap-3 text-[11px] font-mono text-slate-400' : 'mt-2 flex items-center gap-3 text-[11px] font-mono text-slate-500'">
+            <span>{{ profile.assetCount }} {{ profile.assetCount === 1 ? 'asset' : 'assets' }}</span>
+            <span>&middot;</span>
+            <span>{{ profile.openFindingCount }} open</span>
+          </div>
+        </button>
+      }
+    </div>
+
+    <!-- Create profile inline panel -->
+    @if (showCreateProfile()) {
+      <div [class]="theme() === 'dark' ? 'rounded-xl border border-cyan-900/70 bg-slate-950/80 p-5 space-y-3' : 'rounded-xl border border-cyan-200 bg-cyan-50/40 p-5 space-y-3'">
+        <div [class]="theme() === 'dark' ? 'text-xs font-bold text-cyan-300' : 'text-xs font-bold text-cyan-800'">
+          Create New Scan Profile
+        </div>
+        <p [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-600'">
+          Every new profile has an isolated inventory, findings history, and scope authorisation. New profiles start unsigned until you sign them below.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label [class]="theme() === 'dark' ? 'block text-xs font-medium text-slate-300 mb-1' : 'block text-xs font-medium text-slate-700 mb-1'">Profile Name *</label>
+            <input type="text" placeholder="e.g. EU Subsidiary or Staging Estate"
+              [value]="newProfileName()"
+              (input)="newProfileName.set($any($event.target).value)"
+              [class]="theme() === 'dark' ? 'w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+          </div>
+          <div>
+            <label [class]="theme() === 'dark' ? 'block text-xs font-medium text-slate-300 mb-1' : 'block text-xs font-medium text-slate-700 mb-1'">Description</label>
+            <input type="text" placeholder="Optional notes about this attack surface"
+              [value]="newProfileDescription()"
+              (input)="newProfileDescription.set($any($event.target).value)"
+              [class]="theme() === 'dark' ? 'w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+          </div>
+        </div>
+        <div>
+          <label [class]="theme() === 'dark' ? 'block text-xs font-medium text-slate-300 mb-1' : 'block text-xs font-medium text-slate-700 mb-1'">Initial Seed Domains (optional, comma-separated)</label>
+          <input type="text" placeholder="e.g. app.example.com, api.example.com"
+            [value]="newProfileDomains()"
+            (input)="newProfileDomains.set($any($event.target).value)"
+            [class]="theme() === 'dark' ? 'w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+        </div>
+        <div class="flex items-center gap-2">
+          <button (click)="createNewProfile()" [disabled]="creatingProfile() || !newProfileName().trim()"
+            class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-xs transition">
+            {{ creatingProfile() ? 'Creating…' : 'Create Profile' }}
+          </button>
+          <button (click)="showCreateProfile.set(false)"
+            [class]="theme() === 'dark' ? 'px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition' : 'px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium transition'">
+            Cancel
+          </button>
+        </div>
+      </div>
+    }
+
+    <!-- Edit profile details inline panel -->
+    @if (editingProfileDetails()) {
+      <div [class]="theme() === 'dark' ? 'rounded-xl border border-slate-700 bg-slate-950/80 p-4 space-y-3' : 'rounded-xl border border-slate-300 bg-slate-50 p-4 space-y-3'">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label [class]="theme() === 'dark' ? 'block text-xs font-medium text-slate-300 mb-1' : 'block text-xs font-medium text-slate-700 mb-1'">Profile Name *</label>
+            <input type="text" [value]="editProfileName()" (input)="editProfileName.set($any($event.target).value)"
+              [class]="theme() === 'dark' ? 'w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+          </div>
+          <div>
+            <label [class]="theme() === 'dark' ? 'block text-xs font-medium text-slate-300 mb-1' : 'block text-xs font-medium text-slate-700 mb-1'">Description</label>
+            <input type="text" [value]="editProfileDescription()" (input)="editProfileDescription.set($any($event.target).value)"
+              [class]="theme() === 'dark' ? 'w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button (click)="saveProfileDetails()" [disabled]="!editProfileName().trim()"
+            class="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-xs transition">
+            Save Details
+          </button>
+          <button (click)="editingProfileDetails.set(false)"
+            [class]="theme() === 'dark' ? 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition' : 'px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium transition'">
+            Cancel
+          </button>
+        </div>
+      </div>
+    }
+
+    <!-- Delete profile confirmation (in-page, WKWebView safe) -->
+    @if (confirmingDeleteProfile()) {
+      <div [class]="theme() === 'dark' ? 'p-4 rounded-xl border border-rose-800 bg-rose-950/40 space-y-2' : 'p-4 rounded-xl border border-rose-300 bg-rose-50 space-y-2'">
+        <div [class]="theme() === 'dark' ? 'text-xs font-semibold text-rose-200' : 'text-xs font-semibold text-rose-800'">
+          Delete scan profile &ldquo;{{ activeProfileName() }}&rdquo;?
+        </div>
+        <p [class]="theme() === 'dark' ? 'text-[11px] text-rose-300/90' : 'text-[11px] text-rose-700'">
+          This permanently deletes this profile, its scope authorisation, and every asset, finding, email posture, secret, and scan run recorded under it. Other scan profiles are unaffected.
+        </p>
+        <div class="flex items-center gap-2">
+          <button (click)="confirmDeleteActiveProfile()" class="px-3 py-1.5 rounded bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs transition">
+            Yes, delete profile
+          </button>
+          <button (click)="cancelDeleteProfile()"
+            [class]="theme() === 'dark' ? 'px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition' : 'px-3 py-1.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium transition'">
+            Cancel
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (profileMessage()) {
+      <div role="status" [class]="profileFailed()
+        ? (theme() === 'dark' ? 'text-xs text-rose-300' : 'text-xs text-rose-700')
+        : (theme() === 'dark' ? 'text-xs text-emerald-400' : 'text-xs text-emerald-700')">
+        {{ profileMessage() }}
+      </div>
+    }
+  </div>
+
+  <!-- Per-Profile Scan Configuration -->
+  <div [class]="theme() === 'dark' ? 'border-t border-slate-800 pt-6 space-y-4' : 'border-t border-slate-200 pt-6 space-y-4'">
+    <div>
+      <h3 [class]="theme() === 'dark' ? 'font-bold text-sm text-slate-200 uppercase tracking-wider' : 'font-bold text-sm text-slate-800 uppercase tracking-wider'">
+        Scan Configuration for &ldquo;{{ activeProfileName() }}&rdquo;
+      </h3>
+      <p [class]="theme() === 'dark' ? 'text-xs text-slate-400 mt-1' : 'text-xs text-slate-500 mt-1'">
+        Choose which scan capabilities and depth profiles run when scanning this attack surface.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <label [class]="theme() === 'dark' ? 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer' : 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer'">
+        <input type="checkbox" class="accent-cyan-600"
+          [checked]="scanConfigDraft().enableSubdomainDiscovery"
+          (change)="patchScanConfig('enableSubdomainDiscovery', $any($event.target).checked)">
+        <div>
+          <div class="font-semibold">Subdomain Discovery</div>
+          <div [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">Passive hostname enumeration via subfinder</div>
+        </div>
+      </label>
+
+      <label [class]="theme() === 'dark' ? 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer' : 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer'">
+        <input type="checkbox" class="accent-cyan-600"
+          [checked]="scanConfigDraft().enableDomainAssessment"
+          (change)="patchScanConfig('enableDomainAssessment', $any($event.target).checked)">
+        <div>
+          <div class="font-semibold">Domain &amp; DNS Assessment (Vantage)</div>
+          <div [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">DNSSEC, delegation, CAA, TLS &amp; measured signals</div>
+        </div>
+      </label>
+
+      <label [class]="theme() === 'dark' ? 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer' : 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer'">
+        <input type="checkbox" class="accent-cyan-600"
+          [checked]="scanConfigDraft().enableEmailPosture"
+          (change)="patchScanConfig('enableEmailPosture', $any($event.target).checked)">
+        <div>
+          <div class="font-semibold">Email Authentication Posture</div>
+          <div [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">SPF, DKIM, DMARC, MTA-STS, TLS-RPT, BIMI</div>
+        </div>
+      </label>
+
+      <label [class]="theme() === 'dark' ? 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer' : 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer'">
+        <input type="checkbox" class="accent-cyan-600"
+          [checked]="scanConfigDraft().enableServiceProbe"
+          (change)="patchScanConfig('enableServiceProbe', $any($event.target).checked)">
+        <div>
+          <div class="font-semibold">Service Reachability Probing</div>
+          <div [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">Bounded port &amp; service exposure sweep</div>
+        </div>
+      </label>
+
+      <label [class]="theme() === 'dark' ? 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer' : 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer'">
+        <input type="checkbox" class="accent-cyan-600"
+          [checked]="scanConfigDraft().enableSecretScan"
+          (change)="patchScanConfig('enableSecretScan', $any($event.target).checked)">
+        <div>
+          <div class="font-semibold">Public Repository Secret Scanning</div>
+          <div [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">CheckMate scan over declared public repos</div>
+        </div>
+      </label>
+
+      <label [class]="theme() === 'dark' ? 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer' : 'flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer'">
+        <input type="checkbox" class="accent-cyan-600"
+          [checked]="scanConfigDraft().probeAddresses"
+          (change)="patchScanConfig('probeAddresses', $any($event.target).checked)">
+        <div>
+          <div class="font-semibold">Dangling Address Probing (Opt-In)</div>
+          <div [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-500'">Check for dangling cloud identities during assessment</div>
+        </div>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div>
+        <label [class]="theme() === 'dark' ? 'block text-xs font-semibold text-slate-300 mb-1' : 'block text-xs font-semibold text-slate-700 mb-1'">Vantage Assessment Depth</label>
+        <select [value]="scanConfigDraft().assessmentProfile"
+          (change)="patchScanConfig('assessmentProfile', $any($event.target).value)"
+          [class]="theme() === 'dark' ? 'w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+          <option value="">Standard (Default)</option>
+          <option value="deep">Deep</option>
+        </select>
       </div>
       <div>
-        <h2 [class]="theme() === 'dark' ? 'text-lg font-bold text-white' : 'text-lg font-bold text-slate-900'">In-App Target Scope Authorization & Management</h2>
-        <p [class]="theme() === 'dark' ? 'text-xs text-slate-400' : 'text-xs text-slate-500'">Manage in-scope targets dynamically and sign digital authorization bounds.</p>
+        <label [class]="theme() === 'dark' ? 'block text-xs font-semibold text-slate-300 mb-1' : 'block text-xs font-semibold text-slate-700 mb-1'">Service Reachability Profile</label>
+        <select [value]="scanConfigDraft().serviceProbeProfile"
+          (change)="patchScanConfig('serviceProbeProfile', $any($event.target).value)"
+          [class]="theme() === 'dark' ? 'w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white focus:border-cyan-500 focus:outline-none' : 'w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none'">
+          <option value="most-common">Most Common Ports</option>
+          <option value="extended">Extended Service Ports</option>
+        </select>
       </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <button (click)="saveScanConfig()" [disabled]="savingScanConfig() || !activeProfile()"
+        class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-xs transition">
+        {{ savingScanConfig() ? 'Saving…' : 'Save Scan Configuration' }}
+      </button>
+      @if (scanConfigMessage()) {
+        <span role="status" [class]="scanConfigFailed()
+          ? (theme() === 'dark' ? 'text-xs text-rose-300' : 'text-xs text-rose-700')
+          : (theme() === 'dark' ? 'text-xs text-emerald-400' : 'text-xs text-emerald-700')">
+          {{ scanConfigMessage() }}
+        </span>
+      }
     </div>
   </div>
 
   <!-- Section A: Interactive Scope Editor -->
-  <div class="space-y-6">
-    <h3 [class]="theme() === 'dark' ? 'font-bold text-sm text-slate-200 uppercase tracking-wider' : 'font-bold text-sm text-slate-800 uppercase tracking-wider'">1. Manage Target Scope Items</h3>
+  <div [class]="theme() === 'dark' ? 'border-t border-slate-800 pt-6 space-y-6' : 'border-t border-slate-200 pt-6 space-y-6'">
+    <h3 [class]="theme() === 'dark' ? 'font-bold text-sm text-slate-200 uppercase tracking-wider' : 'font-bold text-sm text-slate-800 uppercase tracking-wider'">1. Manage Target Scope Items &mdash; {{ activeProfileName() }}</h3>
 
     <!-- Domain Scope Editor -->
     <div class="space-y-2">
@@ -396,13 +676,13 @@
   <div [class]="theme() === 'dark' ? 'space-y-4 text-xs text-slate-300 border-t border-slate-800 pt-6' : 'space-y-4 text-xs text-slate-700 border-t border-slate-200 pt-6'">
     <h3 [class]="theme() === 'dark' ? 'font-bold text-rose-400 uppercase tracking-wider' : 'font-bold text-rose-600 uppercase tracking-wider'">5. Advanced Settings (Danger Zone)</h3>
     <div [class]="theme() === 'dark' ? 'p-4 rounded-lg bg-rose-950/30 border border-rose-900/50 space-y-3' : 'p-4 rounded-lg bg-rose-50 border border-rose-200 space-y-3'">
-      <div [class]="theme() === 'dark' ? 'font-semibold text-rose-300' : 'font-semibold text-rose-800'">Reset Engine State</div>
+      <div [class]="theme() === 'dark' ? 'font-semibold text-rose-300' : 'font-semibold text-rose-800'">Reset Profile State &mdash; {{ activeProfileName() }}</div>
       <p [class]="theme() === 'dark' ? 'text-[11px] text-slate-400' : 'text-[11px] text-slate-600'">
-        This action will permanently erase all discovered assets, security findings, email postures, repository secrets, and alerts.
-        Your configuration and target scope (domains, CIDRs, repos) will be preserved.
+        This action will permanently erase all discovered assets, security findings, email postures, repository secrets, and alerts for <strong>{{ activeProfileName() }}</strong> only.
+        Your scan configuration, target scope, and all other scan profiles will be preserved.
       </p>
       <button (click)="requestWipe()" [disabled]="wiping() || confirmingWipe()" [class]="theme() === 'dark' ? 'px-4 py-2 rounded bg-rose-900 hover:bg-rose-800 disabled:opacity-50 text-white font-bold text-xs transition' : 'px-4 py-2 rounded bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs transition'">
-        {{ wiping() ? 'Erasing…' : 'Erase All Discovered Data' }}
+        {{ wiping() ? 'Erasing…' : 'Erase Discovered Data for ' + activeProfileName() }}
       </button>
 
       @if (confirmingWipe()) {

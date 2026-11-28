@@ -108,14 +108,18 @@ describe('HttpTransport findings read model', () => {
 });
 
 describe('WailsTransport findings read model', () => {
-  const g = globalThis as unknown as { go?: unknown };
-
-  afterEach(() => {
-    delete g.go;
-  });
-
-  function bind(app: Record<string, unknown>): void {
-    g.go = { main: { App: app } };
+  function transportWith(methods: Record<string, (...args: any[]) => Promise<any>>): WailsTransport {
+    return new WailsTransport({
+      callByName: async (methodName: string, ...args: any[]) => {
+        const short = methodName.replace(/^main\.App\./, '');
+        const fn = methods[short];
+        if (!fn) {
+          throw new ReferenceError(`unknown method ${methodName}`);
+        }
+        return fn(...args);
+      },
+      onEvent: () => () => undefined
+    });
   }
 
   it('calls the bindings named in the contract with the arguments in order', async () => {
@@ -126,8 +130,7 @@ describe('WailsTransport findings read model', () => {
       GetScanRuns: vi.fn().mockResolvedValue([]),
       GetHistorySummary: vi.fn().mockResolvedValue([])
     };
-    bind(app);
-    const transport = new WailsTransport();
+    const transport = transportWith(app);
 
     await transport.getFindingIndex({ status: 'open' });
     await transport.getFindingDetail('k');
@@ -144,8 +147,7 @@ describe('WailsTransport findings read model', () => {
   });
 
   it('rejects when the binding is missing, because an older desktop binary has no answer', async () => {
-    bind({});
-    const transport = new WailsTransport();
+    const transport = transportWith({});
     await expect(transport.getFindingIndex()).rejects.toThrow(/unavailable/);
     await expect(transport.getScanRuns()).rejects.toThrow(/unavailable/);
     await expect(transport.getHistorySummary()).rejects.toThrow(/unavailable/);
@@ -154,10 +156,10 @@ describe('WailsTransport findings read model', () => {
   });
 
   it('reads an unknown key as absent but not a missing binding', async () => {
-    bind({ GetFindingDetail: vi.fn().mockRejectedValue(new Error('finding not found')) });
-    expect(await new WailsTransport().getFindingDetail('gone')).toBeNull();
+    expect(await transportWith({ GetFindingDetail: vi.fn().mockRejectedValue(new Error('finding not found')) }).getFindingDetail('gone')).toBeNull();
 
-    bind({ GetFindingDetail: vi.fn().mockRejectedValue(new Error('database is locked')) });
-    await expect(new WailsTransport().getFindingDetail('k')).rejects.toThrow('database is locked');
+    await expect(
+      transportWith({ GetFindingDetail: vi.fn().mockRejectedValue(new Error('database is locked')) }).getFindingDetail('k')
+    ).rejects.toThrow('database is locked');
   });
 });

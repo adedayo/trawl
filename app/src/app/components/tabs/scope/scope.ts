@@ -1,6 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { WailsIpcService } from '../../../wails-ipc.service';
+import { DEFAULT_SCAN_CONFIG, ScanConfigUI } from '../../../transport';
 
 @Component({
   selector: 'app-scope',
@@ -11,6 +12,236 @@ import { WailsIpcService } from '../../../wails-ipc.service';
 export class ScopeComponent {
   wailsIpc = inject(WailsIpcService);
   theme = this.wailsIpc.theme;
+
+  // Scan Profiles state
+  profiles = this.wailsIpc.profiles;
+  activeProfileId = this.wailsIpc.activeProfileId;
+  activeProfile = this.wailsIpc.activeProfile;
+  activeProfileName = this.wailsIpc.activeProfileName;
+  switchingProfile = this.wailsIpc.switchingProfile;
+
+  showCreateProfile = signal(false);
+  newProfileName = signal('');
+  newProfileDescription = signal('');
+  newProfileDomains = signal('');
+  creatingProfile = signal(false);
+
+  editingProfileDetails = signal(false);
+  editProfileName = signal('');
+  editProfileDescription = signal('');
+
+  confirmingDeleteProfile = signal(false);
+  deletingProfile = signal(false);
+  profileMessage = signal('');
+  profileFailed = signal(false);
+
+  // Per-profile Scan Configuration draft (synced when activeProfile changes)
+  scanConfigDraft = signal<ScanConfigUI>({ ...DEFAULT_SCAN_CONFIG });
+  savingScanConfig = signal(false);
+  scanConfigMessage = signal('');
+  scanConfigFailed = signal(false);
+
+  canDeleteActiveProfile = computed(() => this.profiles().length > 1);
+
+  private lastSyncedProfileId = '';
+
+  constructor() {
+    effect(() => {
+      const p = this.activeProfile();
+      if (p) {
+        if (this.lastSyncedProfileId && this.lastSyncedProfileId !== p.id) {
+          this.scanConfigMessage.set('');
+          this.scanConfigFailed.set(false);
+          this.wipeMessage.set('');
+          this.wipeFailed.set(false);
+          this.discoveryMessage.set('');
+          this.discoveryFailed.set(false);
+          this.confirmingWipe.set(false);
+          this.confirmingDeleteProfile.set(false);
+          this.editingProfileDetails.set(false);
+        }
+        this.lastSyncedProfileId = p.id;
+        this.scanConfigDraft.set({ ...DEFAULT_SCAN_CONFIG, ...p.scanConfig });
+        this.editProfileName.set(p.name);
+        this.editProfileDescription.set(p.description || '');
+        if (p.scanConfig?.discoveryDepth) {
+          this.depth.set(p.scanConfig.discoveryDepth);
+        }
+        if (p.scanConfig?.discoveryBudget) {
+          this.budget.set(p.scanConfig.discoveryBudget);
+        }
+        if (p.scanConfig?.discoveryMaxSans) {
+          this.maxSans.set(p.scanConfig.discoveryMaxSans);
+        }
+      }
+    });
+  }
+
+  async selectProfile(id: string): Promise<void> {
+    if (!id || id === this.activeProfileId()) return;
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+    this.confirmingDeleteProfile.set(false);
+    this.editingProfileDetails.set(false);
+    this.scanConfigMessage.set('');
+    try {
+      await this.wailsIpc.switchProfile(id);
+    } catch (e) {
+      this.profileFailed.set(true);
+      this.profileMessage.set(
+        `Could not switch profile: ${e instanceof Error ? e.message : e}`
+      );
+    }
+  }
+
+  async createNewProfile(): Promise<void> {
+    const name = this.newProfileName().trim();
+    if (!name) return;
+    this.creatingProfile.set(true);
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+    try {
+      const domains = this.newProfileDomains()
+        .split(/[,\n]/)
+        .map(d => d.trim().toLowerCase())
+        .filter(Boolean);
+      const created = await this.wailsIpc.createProfile({
+        name,
+        description: this.newProfileDescription().trim(),
+        seedDomainsList: domains
+      });
+      this.newProfileName.set('');
+      this.newProfileDescription.set('');
+      this.newProfileDomains.set('');
+      this.showCreateProfile.set(false);
+      this.profileMessage.set(
+        `Profile "${created.name}" created and selected. Sign its scope authorisation before running scans.`
+      );
+    } catch (e) {
+      this.profileFailed.set(true);
+      this.profileMessage.set(
+        `Could not create profile: ${e instanceof Error ? e.message : e}`
+      );
+    } finally {
+      this.creatingProfile.set(false);
+    }
+  }
+
+  openEditProfileDetails(): void {
+    const p = this.activeProfile();
+    if (!p) return;
+    this.editProfileName.set(p.name);
+    this.editProfileDescription.set(p.description || '');
+    this.editingProfileDetails.set(true);
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+  }
+
+  async saveProfileDetails(): Promise<void> {
+    const p = this.activeProfile();
+    const name = this.editProfileName().trim();
+    if (!p || !name) return;
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+    try {
+      await this.wailsIpc.updateProfile(p.id, {
+        name,
+        description: this.editProfileDescription().trim(),
+        scanConfig: p.scanConfig
+      });
+      this.editingProfileDetails.set(false);
+      this.profileMessage.set(`Profile "${name}" updated.`);
+    } catch (e) {
+      this.profileFailed.set(true);
+      this.profileMessage.set(
+        `Could not update profile: ${e instanceof Error ? e.message : e}`
+      );
+    }
+  }
+
+  async duplicateActiveProfile(): Promise<void> {
+    const p = this.activeProfile();
+    if (!p) return;
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+    try {
+      const copy = await this.wailsIpc.duplicateProfile(p.id);
+      this.profileMessage.set(
+        `Duplicated "${p.name}" as "${copy.name}". The copy starts unsigned and must be authorised before scanning.`
+      );
+    } catch (e) {
+      this.profileFailed.set(true);
+      this.profileMessage.set(
+        `Could not duplicate profile: ${e instanceof Error ? e.message : e}`
+      );
+    }
+  }
+
+  requestDeleteProfile(): void {
+    if (!this.canDeleteActiveProfile()) return;
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+    this.confirmingDeleteProfile.set(true);
+  }
+
+  cancelDeleteProfile(): void {
+    this.confirmingDeleteProfile.set(false);
+  }
+
+  async confirmDeleteActiveProfile(): Promise<void> {
+    const p = this.activeProfile();
+    if (!p || !this.canDeleteActiveProfile()) return;
+    this.confirmingDeleteProfile.set(false);
+    this.deletingProfile.set(true);
+    this.profileMessage.set('');
+    this.profileFailed.set(false);
+    try {
+      await this.wailsIpc.deleteProfile(p.id);
+      this.profileMessage.set(`Profile "${p.name}" and its discovered data were deleted.`);
+    } catch (e) {
+      this.profileFailed.set(true);
+      this.profileMessage.set(
+        `Could not delete profile: ${e instanceof Error ? e.message : e}`
+      );
+    } finally {
+      this.deletingProfile.set(false);
+    }
+  }
+
+  patchScanConfig<K extends keyof ScanConfigUI>(key: K, value: ScanConfigUI[K]): void {
+    this.scanConfigDraft.update(cfg => ({ ...cfg, [key]: value }));
+    this.scanConfigMessage.set('');
+    this.scanConfigFailed.set(false);
+  }
+
+  async saveScanConfig(): Promise<void> {
+    const p = this.activeProfile();
+    if (!p) return;
+    this.savingScanConfig.set(true);
+    this.scanConfigMessage.set('');
+    this.scanConfigFailed.set(false);
+    try {
+      const cfg: ScanConfigUI = {
+        ...this.scanConfigDraft(),
+        discoveryDepth: this.depth(),
+        discoveryBudget: this.budget(),
+        discoveryMaxSans: this.maxSans()
+      };
+      await this.wailsIpc.updateProfile(p.id, {
+        name: p.name,
+        description: p.description,
+        scanConfig: cfg
+      });
+      this.scanConfigMessage.set(`Scan configuration saved for "${p.name}".`);
+    } catch (e) {
+      this.scanConfigFailed.set(true);
+      this.scanConfigMessage.set(
+        `Could not save scan configuration: ${e instanceof Error ? e.message : e}`
+      );
+    } finally {
+      this.savingScanConfig.set(false);
+    }
+  }
   
   seedDomainsList = this.wailsIpc.seedDomainsList;
   seedCidrsList = this.wailsIpc.seedCidrsList;

@@ -4,22 +4,30 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/adedayo/trawl/pkg/store"
 )
 
 func (s *SQLiteStore) GetSecretFindings(ctx context.Context, repoURL string) ([]store.SecretFinding, error) {
 	query := `SELECT id, asset_id, repo_url, rule_id, secret_type, redacted_ref, file_path, start_line, verified, is_reused, first_seen, last_seen, COALESCE(status,'open'), resolved_at FROM secret_findings`
-	var rows *sql.Rows
-	var err error
+	var where []string
+	var args []any
 
-	if repoURL != "" {
-		query += ` WHERE repo_url = ? ORDER BY first_seen DESC`
-		rows, err = s.reader().QueryContext(ctx, query, repoURL)
-	} else {
-		query += ` ORDER BY first_seen DESC`
-		rows, err = s.reader().QueryContext(ctx, query)
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
 	}
+	if repoURL != "" {
+		where = append(where, `repo_url = ?`)
+		args = append(args, repoURL)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	query += ` ORDER BY first_seen DESC`
+
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to query secret findings: %w", err)
@@ -61,6 +69,7 @@ func (s *SQLiteStore) GetSecretFindings(ctx context.Context, repoURL string) ([]
 // to, in the same transaction: first seen, a change in whether it verified as
 // live, or reopening after it had resolved.
 func (s *SQLiteStore) SaveSecretFinding(ctx context.Context, sf *store.SecretFinding) error {
+	sf.ID = store.ScopedSecretFindingID(store.ProfileFrom(ctx), sf.ID)
 	now := s.now()
 	if sf.FirstSeen.IsZero() {
 		sf.FirstSeen = now

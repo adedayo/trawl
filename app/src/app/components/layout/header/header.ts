@@ -20,6 +20,10 @@ export class HeaderComponent {
   isAuthorized = this.wailsIpc.isAuthorized;
   assets = this.wailsIpc.assets;
   findings = this.wailsIpc.findings;
+  profiles = this.wailsIpc.profiles;
+  activeProfileId = this.wailsIpc.activeProfileId;
+  activeProfileName = this.wailsIpc.activeProfileName;
+  switchingProfile = this.wailsIpc.switchingProfile;
 
   /**
    * The engine's version, read from the running binary.
@@ -120,5 +124,17 @@ export class HeaderComponent {
   /** Dismisses the status line. */
   dismissStatus() {
     this.wailsIpc.scanStatusMessage.set('');
+  }
+
+  onProfileSelected(profileId: string) {
+    if (!profileId || profileId === this.activeProfileId()) {
+      return;
+    }
+    void this.wailsIpc.switchProfile(profileId).catch(err => {
+      this.wailsIpc.setScanStatus(
+        `Could not switch scan profile: ${err instanceof Error ? err.message : err}`,
+        'error'
+      );
+    });
   }
 }

@@ -84,5 +84,4 @@ production build. Use it before proposing a release.
   own block. goimports enforces this and the release gate fails on it.
 - Angular: standalone components and signals only. `@if`/`@for`/`@switch`,
   never `*ngIf`/`*ngFor`. No `NgModule`.
-- Never hand-edit `app/wailsjs/go/models.ts`; regenerate it. It has silently
-  drifted for an entire phase before.
+- Never hand-edit `app/bindings/`; regenerate it with `wails generate bindings -d app/bindings -ts -i`. It has silently drifted for an entire phase before.

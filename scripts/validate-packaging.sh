@@ -22,14 +22,18 @@ echo "Validating packaging manifests"
 
 # ─── Files that must exist ──────────────────────────────────────────────────
 for f in \
+  Taskfile.yml \
+  build/config.yml \
+  build/Taskfile.yml \
   build/appicon.png \
   build/appicon-512.png \
+  build/darwin/icons.icns \
   build/darwin/Info.plist \
   build/darwin/Info.dev.plist \
   build/windows/icon.ico \
   build/windows/info.json \
   build/windows/wails.exe.manifest \
-  build/windows/installer/project.nsi \
+  build/windows/nsis/project.nsi \
   packaging/linux/nfpm.yaml \
   packaging/linux/trawl.desktop \
   packaging/homebrew/trawl.rb \
@@ -66,18 +70,16 @@ check("build/windows/info.json is valid JSON",
 # both files discuss the com.wails.* default in a comment explaining why it is
 # not used, and a check that cannot tell an explanation from a defect will
 # eventually be silenced rather than fixed.
-def plist_templates():
+def plist_files():
     for p in ("build/darwin/Info.plist", "build/darwin/Info.dev.plist"):
-        text = open(p).read()
-        if text.count("{{") != text.count("}}"):
-            raise ValueError(f"{p}: unbalanced template delimiters")
-
-        values = re.findall(r"<string>(.*?)</string>", text, re.DOTALL)
-        if any(v.startswith("com.wails.") for v in values):
+        with open(p, "rb") as fh:
+            data = plistlib.load(fh)
+        ident = data.get("CFBundleIdentifier", "")
+        if ident.startswith("com.wails."):
             raise ValueError(f"{p}: still uses the com.wails.* default bundle identifier")
-        if not any(v.startswith("com.adedayo.trawl") for v in values):
+        if not ident.startswith("com.adedayo.trawl"):
             raise ValueError(f"{p}: missing the com.adedayo.trawl bundle identifier")
-check("darwin plists are templated and correctly identified", plist_templates)
+check("darwin plists are valid XML and correctly identified", plist_files)
 
 try:
     import yaml
@@ -101,14 +103,14 @@ if yaml:
         for key in ("name", "arch", "version", "contents", "depends"):
             if key not in d:
                 raise ValueError(f"missing key: {key}")
-        # The binary path must match what `wails build` actually emits, which
-        # is derived from outputfilename in wails.json. A mismatch produces an
-        # empty package rather than an error.
-        expected = json.load(open("wails.json"))["outputfilename"]
+        # The binary path must match what Wails v3 builds, derived from
+        # build/config.yml info.productName and Taskfile.yml APP_NAME.
+        cfg = yaml.safe_load(open("build/config.yml"))
+        expected = cfg["info"]["productName"]
         src = d["contents"][0]["src"]
         if not src.endswith(expected):
-            raise ValueError(f"nfpm source {src!r} does not match wails outputfilename {expected!r}")
-    check("packaging/linux/nfpm.yaml is coherent with wails.json", nfpm)
+            raise ValueError(f"nfpm source {src!r} does not match build/config.yml productName {expected!r}")
+    check("packaging/linux/nfpm.yaml is coherent with build/config.yml", nfpm)
 
 # The cask is the file most likely to be edited by hand under time pressure,
 # and :no_check is the specific edit that quietly removes the only integrity

@@ -25,6 +25,14 @@ import (
 // empty string is a decision someone has to write down, not a default.
 var wailsMethodRoutes = map[string]string{
 	"GetVersion":                     "GET /api/v1/version",
+	"GetProfiles":                    "GET /api/v1/profiles",
+	"GetProfile":                     "GET /api/v1/profiles/{id}",
+	"CreateProfile":                  "POST /api/v1/profiles",
+	"UpdateProfile":                  "PUT /api/v1/profiles/{id}",
+	"DuplicateProfile":               "POST /api/v1/profiles/{id}/duplicate",
+	"DeleteProfile":                  "DELETE /api/v1/profiles/{id}",
+	"GetActiveProfileID":             "GET /api/v1/profiles/active",
+	"SetActiveProfileID":             "PUT /api/v1/profiles/active",
 	"GetAssets":                      "GET /api/v1/assets",
 	"GetCalibrationReport":           "GET /api/v1/calibration/report",
 	"GetCalibrationExperiments":      "GET /api/v1/calibration/experiments",
@@ -136,7 +144,13 @@ func wailsBoundMethods(t *testing.T) []string {
 			continue
 		}
 		if !fn.Name.IsExported() {
-			continue // lifecycle hooks such as startup are not bound
+			continue // unexported helpers are not bound
+		}
+		// Wails v3 service lifecycle hooks are invoked by the runtime rather
+		// than exposed as frontend IPC methods.
+		switch fn.Name.Name {
+		case "ServiceStartup", "ServiceShutdown", "ServiceName":
+			continue
 		}
 		methods = append(methods, fn.Name.Name)
 	}

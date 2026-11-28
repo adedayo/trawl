@@ -1,0 +1,74 @@
+version: '3'
+
+tasks:
+  install:frontend:deps:
+    summary: Install Angular frontend dependencies
+    run: once
+    dir: "{{.FRONTEND_DIR}}"
+    sources:
+      - package.json
+      - package-lock.json
+    status:
+      - test -d node_modules/@wailsio/runtime
+    cmds:
+      - npm ci
+
+  build:frontend:
+    summary: Build the Angular frontend bundle
+    run: once
+    dir: "{{.FRONTEND_DIR}}"
+    sources:
+      - "src/**/*"
+      - "public/**/*"
+      - "bindings/**/*"
+      - "angular.json"
+      - "package.json"
+      - "tsconfig*.json"
+    generates:
+      - "dist/trawl-app/browser/**/*"
+    deps:
+      - task: install:frontend:deps
+      - task: generate:bindings
+        vars:
+          BUILD_FLAGS:
+            ref: .BUILD_FLAGS
+    cmds:
+      - npm run build
+
+  generate:bindings:
+    summary: Generates Wails v3 TypeScript bindings for the frontend
+    run: once
+    sources:
+      - "main.go"
+      - "app.go"
+      - "pkg/**/*.go"
+      - "go.mod"
+      - "go.sum"
+    generates:
+      - "{{.FRONTEND_DIR}}/bindings/**/*"
+    cmds:
+      - '{{.WAILS_CLI}} generate bindings -d {{.FRONTEND_DIR}}/bindings -f ''{{.BUILD_FLAGS}}'' -clean=true -ts -i'
+
+  generate:icons:
+    summary: Generates macOS .icns and Windows .ico from build/appicon.png
+    run: once
+    dir: build
+    sources:
+      - "appicon.png"
+    generates:
+      - "darwin/icons.icns"
+      - "windows/icon.ico"
+    cmds:
+      - '{{.WAILS_CLI}} generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico'
+
+  dev:frontend:
+    summary: Runs the Angular dev server
+    dir: "{{.FRONTEND_DIR}}"
+    cmds:
+      - npm run start -- --host 127.0.0.1 --port {{.DEV_PORT}}
+
+  update:build-assets:
+    summary: Regenerates build assets from build/config.yml
+    dir: build
+    cmds:
+      - '{{.WAILS_CLI}} update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .'

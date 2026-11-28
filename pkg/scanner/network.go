@@ -57,8 +57,9 @@ func (w *writerAdapter) Write(p []byte) (n int, err error) {
 
 		if w.eventBus != nil {
 			w.eventBus.Publish(w.ctx, event.Event{
-				Type:    event.EventAssetUpdated,
-				Payload: asset,
+				Type:      event.EventAssetUpdated,
+				ProfileID: store.ProfileFrom(w.ctx),
+				Payload:   asset,
 			})
 		}
 	}

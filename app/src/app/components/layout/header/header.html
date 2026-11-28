@@ -16,7 +16,7 @@
             showing something stale. It read v0.1.0-OSS for several releases.
           -->
           @if (engineVersion()) {
-            <span [class]="theme() === 'dark' ? 'text-xs px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-400 font-mono font-medium' : 'text-xs px-2 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-700 font-mono font-medium'">{{ engineVersion() }}</span>
+            <span [title]="engineVersion()" [class]="theme() === 'dark' ? 'max-w-[130px] truncate text-xs px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-400 font-mono font-medium' : 'max-w-[130px] truncate text-xs px-2 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-700 font-mono font-medium'">{{ engineVersion() }}</span>
           }
         </div>
         <p [class]="theme() === 'dark' ? 'text-[11px] text-slate-400 font-medium' : 'text-[11px] text-slate-500 font-medium'">External Attack Surface & Posture Validation Engine</p>
@@ -25,6 +25,27 @@
 
     <!-- Engine Status & Controls -->
     <div class="flex items-center space-x-3">
+
+      <!-- Active Scan Profile Switcher -->
+      <div class="flex items-center space-x-1.5" style="--wails-draggable:no-drag">
+        <label for="header-profile-select" class="sr-only">Active scan profile</label>
+        <select id="header-profile-select"
+          aria-label="Active scan profile"
+          [value]="activeProfileId()"
+          [disabled]="switchingProfile()"
+          (change)="onProfileSelected($any($event.target).value)"
+          [class]="theme() === 'dark' ? 'max-w-[190px] truncate px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium focus:border-cyan-500 focus:outline-none disabled:opacity-50' : 'max-w-[190px] truncate px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-medium focus:border-cyan-600 focus:outline-none disabled:opacity-50'">
+          @if (profiles().length === 0) {
+            <option [value]="activeProfileId()">{{ activeProfileName() }}</option>
+          } @else {
+            @for (profile of profiles(); track profile.id) {
+              <option [value]="profile.id" [selected]="profile.id === activeProfileId()">
+                {{ profile.name }} ({{ profile.assetCount }})
+              </option>
+            }
+          }
+        </select>
+      </div>
 
       <!-- Light / Dark Theme Switcher Button -->
       <button (click)="toggleTheme()"
@@ -54,7 +75,7 @@
       }
 
       <!-- Live Pulse -->
-      <div [class]="theme() === 'dark' ? 'flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/60 text-xs' : 'flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-xs'">
+      <div [class]="theme() === 'dark' ? 'flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/60 text-xs shrink-0 whitespace-nowrap' : 'flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-xs shrink-0 whitespace-nowrap'">
         <span class="relative flex h-2 w-2">
           <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
           <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -64,7 +85,7 @@
 
       <!-- Trigger Manual Scan Button -->
       <button (click)="triggerScan()" [disabled]="isScanning()"
-        class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs shadow transition flex items-center space-x-1.5 disabled:opacity-50">
+        class="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs shadow transition flex items-center space-x-1.5 disabled:opacity-50">
         @if (isScanning()) {
           <svg class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Scanning...</span>
@@ -76,12 +97,12 @@
 
       <!-- Scope Auth Status -->
       @if (isAuthorized()) {
-        <button (click)="wailsIpc.activeTab.set('scope')" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-800 text-emerald-300 text-xs hover:bg-emerald-900/60 transition">
+        <button (click)="wailsIpc.activeTab.set('scope')" class="shrink-0 whitespace-nowrap flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-800 text-emerald-300 text-xs hover:bg-emerald-900/60 transition">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
           <span class="font-medium">Scope Authorized</span>
         </button>
       } @else {
-        <button (click)="wailsIpc.activeTab.set('scope')" [class]="theme() === 'dark' ? 'flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-950/80 border border-amber-800 text-amber-300 text-xs hover:bg-amber-900/60 transition animate-pulse' : 'flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-xs hover:bg-amber-100 transition animate-pulse'">
+        <button (click)="wailsIpc.activeTab.set('scope')" [class]="theme() === 'dark' ? 'shrink-0 whitespace-nowrap flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-950/80 border border-amber-800 text-amber-300 text-xs hover:bg-amber-900/60 transition animate-pulse' : 'shrink-0 whitespace-nowrap flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-xs hover:bg-amber-100 transition animate-pulse'">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
           <span class="font-medium">Action Required: Authorize Scope</span>
         </button>
@@ -130,7 +151,7 @@
       <button (click)="wailsIpc.activeTab.set('scope')"
         [class]="activeTab() === 'scope' ? (theme() === 'dark' ? 'border-cyan-500 text-cyan-400 font-semibold' : 'border-cyan-600 text-cyan-700 font-semibold') : (theme() === 'dark' ? 'border-transparent text-slate-400 hover:text-slate-200' : 'border-transparent text-slate-600 hover:text-slate-900')"
         class="py-3 px-1 border-b-2 text-xs uppercase tracking-wider transition flex items-center space-x-1">
-        <span>Scope Authorization</span>
+        <span>Profiles &amp; Scope</span>
       </button>
     </nav>
   </div>

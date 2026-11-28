@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,10 +47,18 @@ func (s *SQLiteStore) GetServiceObservations(ctx context.Context, assetID string
 	query := `SELECT id, asset_id, host, port, service, transport, protocol, layer,
 		state, coverage, evidence, profile, observed_at, first_seen, last_seen
 		FROM service_observations`
+	var where []string
 	args := []any{}
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if assetID != "" {
-		query += ` WHERE asset_id = ?`
+		where = append(where, `asset_id = ?`)
 		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	query += ` ORDER BY observed_at, id`
 	rows, err := s.reader().QueryContext(ctx, query, args...)

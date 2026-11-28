@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"io/fs"
 	"log"
 	"os"
 
@@ -15,10 +16,7 @@ import (
 	// that effect alone; the constructor is never named here.
 	_ "github.com/adedayo/trawl/pkg/store/sqlite"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:app/dist/trawl-app/browser
@@ -46,39 +44,44 @@ func main() {
 	// Initialize Event Bus
 	eventBus := event.NewMemoryBus()
 
-	// Create application with options
-	app, err := NewApp(s, eventBus, signals.RegistryJSON())
+	// Create application service
+	appService, err := NewApp(s, eventBus, signals.RegistryJSON())
 	if err != nil {
 		log.Fatalf("failed to initialize the application: %v", err)
 	}
 
-	err = wails.Run(&options.App{
-		Title:  "Trawl " + build.Version,
-		Width:  1280,
-		Height: 800,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	distFS, err := fs.Sub(assets, "app/dist/trawl-app/browser")
+	if err != nil {
+		log.Fatalf("failed to locate embedded frontend assets: %v", err)
+	}
+
+	app := application.New(application.Options{
+		Name:        "Trawl",
+		Description: "Continuous external attack surface monitoring and continuous external control validation.",
+		Services: []application.Service{
+			application.NewService(appService),
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		Bind: []interface{}{
-			app,
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(distFS),
 		},
-		Mac: &mac.Options{
-			TitleBar: &mac.TitleBar{
-				TitlebarAppearsTransparent: false,
-				HideTitle:                  false,
-				HideTitleBar:               false,
-				FullSizeContent:            false,
-				UseToolbar:                 false,
-				HideToolbarSeparator:       true,
-			},
-			WebviewIsTransparent: true,
-			WindowIsTranslucent:  true,
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
 
-	if err != nil {
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Trawl " + build.Version,
+		Width:            1280,
+		Height:           800,
+		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
+		URL:              "/",
+		Mac: application.MacWindow{
+			Backdrop: application.MacBackdropTranslucent,
+			TitleBar: application.MacTitleBarDefault,
+		},
+	})
+
+	if err := app.Run(); err != nil {
 		log.Fatal("wails run failed:", err)
 	}
 }

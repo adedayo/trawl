@@ -23,7 +23,7 @@ In order, stopping at the first failure:
 3. Warns, and asks, if you are not on `main`.
 4. Runs `./test.sh` — the full suite.
 5. Runs `./scripts/validate-packaging.sh`.
-6. Bumps the version in `package.json`, `app/package.json` and `wails.json`.
+6. Bumps the version in `package.json`, `app/package.json`, `build/config.yml`, and the macOS plists.
 7. Rebuilds the Go engine and the Angular bundle to prove the bumped tree is
    still buildable.
 8. Commits, creates an annotated tag, and pushes both.

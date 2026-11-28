@@ -10,7 +10,7 @@ This file is read by AI coding agents working in this repo (OpenSpec convention)
 
 - **Engine**: Go. Single statically linked binary, no runtime dependency, no daemon to install. This property is load-bearing across Changes 003/004/005 and should not be traded away casually.
 - **Data**: SQLite via `modernc.org/sqlite` (pure Go, no cgo), WAL mode. Store interface in `pkg/store/store.go`, implementation in `pkg/store/sqlite/`.
-- **Desktop**: Wails v2 (`main.go`, `app.go`, `wails.json`). Angular assets are embedded into the binary with `go:embed`; the Go layer is exposed to the frontend over Wails IPC.
+- **Desktop**: Wails v3 (`main.go`, `app.go`, `build/config.yml`, `Taskfile.yml`). Angular assets are embedded into the binary with `go:embed`; the Go service is exposed to the frontend over Wails v3 IPC (`@wailsio/runtime`).
 - **Server**: the same engine runs headless as `trawl server` (`cmd/trawl/`) for the continuous cloud mode, serving HTTP and broadcasting events over WebSocket.
 - **Real-time**: in-process event bus (`pkg/event/bus.go`) with two adapters — Wails IPC for desktop, WebSocket for server. Feature code publishes to the bus and is unaware of which transport is attached.
 - **Scanning**: `subfinder` (embedded as a library) for passive discovery, `adedayo/checkmate` for repository secret detection. Preference is for embedding Go libraries over shelling out to CLIs — it makes scope enforceable in the transport, keeps the single-binary property, and removes a class of subprocess failure modes.
@@ -39,7 +39,7 @@ These are enforced in code, not just documented as policy.
 
 ## Repository Layout
 
-- `main.go`, `app.go`, `wails.json` — the Wails desktop binary; Angular assets embedded via `go:embed`.
+- `main.go`, `app.go`, `Taskfile.yml`, `build/config.yml` — the Wails v3 desktop binary; Angular assets embedded via `go:embed`.
 - `cmd/trawl/` — the headless server binary (`trawl server`) for continuous cloud mode.
 - `pkg/store/` — store interface and domain structs; `pkg/store/sqlite/` is the SQLite implementation.
 - `pkg/event/` — the in-process event bus and its transport adapters.
@@ -107,6 +107,8 @@ Per-change counts and the outstanding-ledger notes live in
 | 024 | Vantage service reachability | Phases 0-4 and structured TLS migration landed; wires explicit responding observations into exposure history and 007's contact prior. |
 | 025 | Findings history and explanation | Proposed, not scheduled. Stable finding identity, append-only history, resolution that respects coverage, drill-down, and a deterministic executive narrative. |
 | 026 | Software inventory and candidate vulnerabilities | **Complete — archived.** Structured per-asset software inventory from data already collected, NVD 2.0 lookup by product and version with caching/rate pacing, and unconfirmed candidate vulnerabilities kept apart from confirmed findings. |
+| 027 | Scan profiles — multi-estate attack surface tracking | **Complete — archived.** Named scan profiles in one SQLite store (schema v12) with independent fail-closed scope authorisation, per-profile scan configuration, transport parity across HTTP & Wails, and dashboard profile switching and management verified end-to-end. |
+| 028 | Wails v3 desktop upgrade | **Complete — archived.** Migrated desktop shell, bindings, transport seam (`@wailsio/runtime@3.1.0`), packaging, release scripts, and CI workflows from Wails v2 to Wails v3 (`v3.1.0`). |
 
 Suggested build order: **006 and 019 have landed and drop out of the queue.** **008** (signed model packs carrying reviewed `contactBaseRates`, `weaknessClassPriors` and `measuredStateSignals`) is next to promote `007`'s literature priors into signed pack data, followed by **009 → 010 → 011 → 012**.
 

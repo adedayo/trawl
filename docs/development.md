@@ -114,19 +114,20 @@ Node version is pinned in `.nvmrc`; `nvm use` will pick it up.
 ### Desktop development
 
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.2
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 export PATH="$PATH:$(go env GOPATH)/bin"
 
-wails doctor          # verify toolchain prerequisites
+wails doctor          # verify toolchain prerequisites (or wails3 doctor)
 wails dev             # hot-reloading desktop window
-wails build           # produces build/bin/Trawl.app (macOS)
+wails task package    # produces build/bin/Trawl.app (macOS)
 ```
 
 `wails dev` runs `ng serve` behind the native window, so both Go and Angular
-hot-reload. It also regenerates the TypeScript bindings in `app/wailsjs/` from
-the methods bound in `main.go` - **commit those when you change `app.go`'s
-public surface**, or the frontend will call a method the backend no longer
-exposes and the failure will only appear at runtime.
+hot-reload. `wails generate bindings -d app/bindings -ts -i` regenerates the
+TypeScript bindings in `app/bindings/` from the methods bound on `App` -
+**commit those when you change `app.go`'s public surface**, or the frontend
+will call a method the backend no longer exposes and the failure will only
+appear at runtime.
 
 ### A build-order trap
 

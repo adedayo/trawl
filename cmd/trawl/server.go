@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/adedayo/trawl/pkg/event"
 	"github.com/adedayo/trawl/pkg/service"
 	"github.com/adedayo/trawl/pkg/store"
+	"github.com/adedayo/trawl/pkg/store/sqlite"
 	"github.com/adedayo/trawl/pkg/version"
 	vprobe "github.com/adedayo/vantage/pkg/probe"
 )
@@ -172,75 +174,86 @@ func (s *server) routes(mux *http.ServeMux) {
 	// when its results disagree with another instance's.
 	mux.HandleFunc("GET /api/v1/version", s.handleGetVersion)
 
+	// Scan profiles (Change 027). Literal /active routes are more specific than
+	// {id} and win in net/http's ServeMux.
+	mux.HandleFunc("GET /api/v1/profiles", s.handleGetProfiles)
+	mux.HandleFunc("POST /api/v1/profiles", s.authed(s.handleCreateProfile))
+	mux.HandleFunc("GET /api/v1/profiles/active", s.handleGetActiveProfileID)
+	mux.HandleFunc("PUT /api/v1/profiles/active", s.authed(s.handleSetActiveProfileID))
+	mux.HandleFunc("GET /api/v1/profiles/{id}", s.handleGetProfile)
+	mux.HandleFunc("PUT /api/v1/profiles/{id}", s.authed(s.handleUpdateProfile))
+	mux.HandleFunc("DELETE /api/v1/profiles/{id}", s.authed(s.handleDeleteProfile))
+	mux.HandleFunc("POST /api/v1/profiles/{id}/duplicate", s.authed(s.handleDuplicateProfile))
+
 	// Read API consumed by the dashboard. Every capability the desktop build
 	// exposes over Wails IPC has an equivalent here; the two are kept in step
 	// by both delegating to pkg/core.
-	mux.HandleFunc("GET /api/v1/assets", s.handleGetAssets)
-	mux.HandleFunc("DELETE /api/v1/assets/{id}", s.authed(s.handleRemoveAsset))
-	mux.HandleFunc("GET /api/v1/findings", s.handleGetFindings)
+	mux.HandleFunc("GET /api/v1/assets", s.scoped(s.handleGetAssets))
+	mux.HandleFunc("DELETE /api/v1/assets/{id}", s.authed(s.scoped(s.handleRemoveAsset)))
+	mux.HandleFunc("GET /api/v1/findings", s.scoped(s.handleGetFindings))
 	// Change 025: the unified findings list, one finding's drill-down, and the
 	// history views. The literal paths are more specific than {key} and win.
-	mux.HandleFunc("GET /api/v1/findings/index", s.handleGetFindingIndex)
-	mux.HandleFunc("GET /api/v1/findings/changes", s.handleGetFindingChanges)
-	mux.HandleFunc("GET /api/v1/findings/{key}", s.handleGetFindingDetail)
-	mux.HandleFunc("GET /api/v1/scans", s.handleGetScanRuns)
-	mux.HandleFunc("GET /api/v1/history/summary", s.handleGetHistorySummary)
-	mux.HandleFunc("GET /api/v1/secret-findings", s.handleGetSecretFindings)
-	mux.HandleFunc("GET /api/v1/email-postures", s.handleGetEmailPostures)
+	mux.HandleFunc("GET /api/v1/findings/index", s.scoped(s.handleGetFindingIndex))
+	mux.HandleFunc("GET /api/v1/findings/changes", s.scoped(s.handleGetFindingChanges))
+	mux.HandleFunc("GET /api/v1/findings/{key}", s.scoped(s.handleGetFindingDetail))
+	mux.HandleFunc("GET /api/v1/scans", s.scoped(s.handleGetScanRuns))
+	mux.HandleFunc("GET /api/v1/history/summary", s.scoped(s.handleGetHistorySummary))
+	mux.HandleFunc("GET /api/v1/secret-findings", s.scoped(s.handleGetSecretFindings))
+	mux.HandleFunc("GET /api/v1/email-postures", s.scoped(s.handleGetEmailPostures))
 	// Triggering an email-posture scan reaches a third party's DNS, so it is
 	// authed — and it exists at all because the desktop build can run one. A
 	// capability present on one transport and absent on the other is the
 	// defect this capability was written to prevent.
-	mux.HandleFunc("POST /api/v1/email-postures/{domain}", s.authed(s.handleScanEmailPosture))
-	mux.HandleFunc("GET /api/v1/regressions", s.handleGetRegressions)
+	mux.HandleFunc("POST /api/v1/email-postures/{domain}", s.authed(s.scoped(s.handleScanEmailPosture)))
+	mux.HandleFunc("GET /api/v1/regressions", s.scoped(s.handleGetRegressions))
 	mux.HandleFunc("GET /api/v1/calibration/report", s.handleGetCalibrationReport)
 	mux.HandleFunc("GET /api/v1/calibration/experiments", s.handleGetCalibrationExperiments)
 	mux.HandleFunc("POST /api/v1/calibration/experiments", s.authed(s.handleCreateCalibrationExperiment))
 	mux.HandleFunc("GET /api/v1/feeds", s.handleGetFeedStatuses)
-	mux.HandleFunc("POST /api/v1/feeds/refresh", s.authed(s.handleRefreshFeeds))
-	mux.HandleFunc("POST /api/v1/feeds/snapshot", s.authed(s.handleIngestFeedSnapshot))
-	mux.HandleFunc("GET /api/v1/software", s.handleGetAssetSoftware)
-	mux.HandleFunc("GET /api/v1/software/coverage", s.handleGetSoftwareCoverage)
-	mux.HandleFunc("POST /api/v1/candidates/refresh", s.authed(s.handleRefreshCandidates))
-	mux.HandleFunc("GET /api/v1/contact/assets/{id}", s.handleGetAssetContactPanel)
-	mux.HandleFunc("GET /api/v1/contact/weaknesses", s.handleGetWeaknessContactAggregations)
-	mux.HandleFunc("GET /api/v1/jobs", s.handleGetJobs)
+	mux.HandleFunc("POST /api/v1/feeds/refresh", s.authed(s.scoped(s.handleRefreshFeeds)))
+	mux.HandleFunc("POST /api/v1/feeds/snapshot", s.authed(s.scoped(s.handleIngestFeedSnapshot)))
+	mux.HandleFunc("GET /api/v1/software", s.scoped(s.handleGetAssetSoftware))
+	mux.HandleFunc("GET /api/v1/software/coverage", s.scoped(s.handleGetSoftwareCoverage))
+	mux.HandleFunc("POST /api/v1/candidates/refresh", s.authed(s.scoped(s.handleRefreshCandidates)))
+	mux.HandleFunc("GET /api/v1/contact/assets/{id}", s.scoped(s.handleGetAssetContactPanel))
+	mux.HandleFunc("GET /api/v1/contact/weaknesses", s.scoped(s.handleGetWeaknessContactAggregations))
+	mux.HandleFunc("GET /api/v1/jobs", s.scoped(s.handleGetJobs))
 
 	// Measured-state assessment.
-	mux.HandleFunc("GET /api/v1/assessments", s.handleGetAssessments)
-	mux.HandleFunc("GET /api/v1/assessments/{domain}", s.handleGetAssessment)
-	mux.HandleFunc("POST /api/v1/assessments/{domain}", s.authed(s.handleAssessDomain))
-	mux.HandleFunc("POST /api/v1/service-probes", s.authed(s.handleProbeDiscoveredServices))
+	mux.HandleFunc("GET /api/v1/assessments", s.scoped(s.handleGetAssessments))
+	mux.HandleFunc("GET /api/v1/assessments/{domain}", s.scoped(s.handleGetAssessment))
+	mux.HandleFunc("POST /api/v1/assessments/{domain}", s.authed(s.scoped(s.handleAssessDomain)))
+	mux.HandleFunc("POST /api/v1/service-probes", s.authed(s.scoped(s.handleProbeDiscoveredServices)))
 
 	// Scope, settings and scan control. These mutate, so they are authed even
 	// though the read API is not: an unauthenticated caller must not be able
 	// to widen the authorisation and then scan against it.
-	mux.HandleFunc("GET /api/v1/scope", s.handleGetScope)
-	mux.HandleFunc("PUT /api/v1/scope", s.authed(s.handleSaveScope))
-	mux.HandleFunc("GET /api/v1/settings/{key}", s.handleGetSetting)
-	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.handleSaveSetting))
-	mux.HandleFunc("POST /api/v1/scans", s.authed(s.handleTriggerScan))
-	mux.HandleFunc("DELETE /api/v1/discovered-data", s.authed(s.handleEraseDiscoveredData))
+	mux.HandleFunc("GET /api/v1/scope", s.scoped(s.handleGetScope))
+	mux.HandleFunc("PUT /api/v1/scope", s.authed(s.scoped(s.handleSaveScope)))
+	mux.HandleFunc("GET /api/v1/settings/{key}", s.scoped(s.handleGetSetting))
+	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.scoped(s.handleSaveSetting)))
+	mux.HandleFunc("POST /api/v1/scans", s.authed(s.scoped(s.handleTriggerScan)))
+	mux.HandleFunc("DELETE /api/v1/discovered-data", s.authed(s.scoped(s.handleEraseDiscoveredData)))
 
 	// Discovery and the authorisation decisions taken on its proposals. Every
 	// one of these is authenticated: discovery reaches a third party, and the
 	// authorise route widens the scope the scanner will act on.
-	mux.HandleFunc("POST /api/v1/discovery/related", s.authed(s.handleDiscoverRelated))
-	mux.HandleFunc("POST /api/v1/discovery/authorise", s.authed(s.handleAuthoriseProposed))
-	mux.HandleFunc("POST /api/v1/discovery/dismiss", s.authed(s.handleDismissProposed))
-	mux.HandleFunc("POST /api/v1/discovery/restore", s.authed(s.handleRestoreDismissed))
-	mux.HandleFunc("GET /api/v1/discovery/dismissed", s.handleGetDismissed)
+	mux.HandleFunc("POST /api/v1/discovery/related", s.authed(s.scoped(s.handleDiscoverRelated)))
+	mux.HandleFunc("POST /api/v1/discovery/authorise", s.authed(s.scoped(s.handleAuthoriseProposed)))
+	mux.HandleFunc("POST /api/v1/discovery/dismiss", s.authed(s.scoped(s.handleDismissProposed)))
+	mux.HandleFunc("POST /api/v1/discovery/restore", s.authed(s.scoped(s.handleRestoreDismissed)))
+	mux.HandleFunc("GET /api/v1/discovery/dismissed", s.scoped(s.handleGetDismissed))
 
 	// Job queue consumed by worker containers.
-	mux.HandleFunc("POST /api/jobs", s.authed(s.handleEnqueueJob))
+	mux.HandleFunc("POST /api/jobs", s.authed(s.scoped(s.handleEnqueueJob)))
 	mux.HandleFunc("GET /api/jobs/pop", s.authed(s.handlePopJob))
 	mux.HandleFunc("POST /api/jobs/complete", s.authed(s.handleCompleteJob))
 
 	// Result ingest posted by worker containers.
-	mux.HandleFunc("POST /api/ingest/discovery", s.authed(s.handleIngestDiscovery))
-	mux.HandleFunc("POST /api/ingest/scan", s.authed(s.handleIngestScan))
-	mux.HandleFunc("POST /api/ingest/secrets", s.authed(s.handleIngestSecrets))
-	mux.HandleFunc("POST /api/ingest/email-posture", s.authed(s.handleIngestEmailPosture))
+	mux.HandleFunc("POST /api/ingest/discovery", s.authed(s.scoped(s.handleIngestDiscovery)))
+	mux.HandleFunc("POST /api/ingest/scan", s.authed(s.scoped(s.handleIngestScan)))
+	mux.HandleFunc("POST /api/ingest/secrets", s.authed(s.scoped(s.handleIngestSecrets)))
+	mux.HandleFunc("POST /api/ingest/email-posture", s.authed(s.scoped(s.handleIngestEmailPosture)))
 
 	mux.HandleFunc("GET /api/v1/events", s.handleEventStream)
 	mux.HandleFunc("/ws", s.handleWebSocket)
@@ -261,6 +274,168 @@ func (s *server) authed(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// scoped resolves the target scan profile from X-Trawl-Profile or ?profile=.
+// Omitting both selects DefaultProfileID for backward compatibility. Naming an
+// unknown profile fails closed with HTTP 404 rather than falling back.
+func (s *server) scoped(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		raw := strings.TrimSpace(r.Header.Get("X-Trawl-Profile"))
+		if raw == "" {
+			raw = strings.TrimSpace(r.URL.Query().Get("profile"))
+		}
+		if raw == "" {
+			next(w, r.WithContext(core.WithProfile(r.Context(), core.DefaultProfileID)))
+			return
+		}
+		exists, err := s.core.ProfileExists(r.Context(), raw)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if !exists {
+			writeError(w, http.StatusNotFound, fmt.Errorf("%w: %q", core.ErrProfileNotFound, raw))
+			return
+		}
+		next(w, r.WithContext(core.WithProfile(r.Context(), raw)))
+	}
+}
+
+// ─── Scan profiles ───────────────────────────────────────────────────────────
+
+func (s *server) handleGetProfiles(w http.ResponseWriter, r *http.Request) {
+	profiles, err := s.core.Profiles(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profiles)
+}
+
+func (s *server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
+	profile, err := s.core.Profile(r.Context(), r.PathValue("id"))
+	if errors.Is(err, core.ErrProfileNotFound) {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+
+func (s *server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
+	var req core.CreateProfileRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	profile, err := s.core.CreateProfile(r.Context(), req)
+	if errors.Is(err, sqlite.ErrDuplicateProfileName) {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, profile)
+}
+
+func (s *server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	var req core.UpdateProfileRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	profile, err := s.core.UpdateProfile(r.Context(), r.PathValue("id"), req)
+	if errors.Is(err, core.ErrProfileNotFound) {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if errors.Is(err, sqlite.ErrDuplicateProfileName) {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+
+func (s *server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if r.ContentLength > 0 {
+		if err := decodeJSON(r, &req); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	profile, err := s.core.DuplicateProfile(r.Context(), r.PathValue("id"), req.Name)
+	if errors.Is(err, core.ErrProfileNotFound) {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if errors.Is(err, sqlite.ErrDuplicateProfileName) {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, profile)
+}
+
+func (s *server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {
+	err := s.core.DeleteProfile(r.Context(), r.PathValue("id"))
+	if errors.Is(err, sqlite.ErrProfileNotFound) || errors.Is(err, core.ErrProfileNotFound) {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if errors.Is(err, sqlite.ErrLastProfile) {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *server) handleGetActiveProfileID(w http.ResponseWriter, r *http.Request) {
+	id, err := s.core.ActiveProfileID(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"profileId": id})
+}
+
+func (s *server) handleSetActiveProfileID(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ProfileID string `json:"profileId"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	err := s.core.SetActiveProfileID(r.Context(), req.ProfileID)
+	if errors.Is(err, core.ErrProfileNotFound) {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"profileId": req.ProfileID})
 }
 
 // ─── Read API ────────────────────────────────────────────────────────────────
@@ -658,7 +833,7 @@ func (s *server) handleProbeDiscoveredServices(w http.ResponseWriter, r *http.Re
 // ─── Scope, settings and scan control ────────────────────────────────────────
 
 func (s *server) handleGetScope(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.core.Scope(r.Context()))
+	writeJSON(w, http.StatusOK, s.core.ScopeRecord(r.Context()))
 }
 
 func (s *server) handleSaveScope(w http.ResponseWriter, r *http.Request) {
@@ -806,11 +981,13 @@ func (s *server) handleTriggerScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	profileID := core.ProfileFrom(r.Context())
+
 	if s.scanMode == scanInline {
 		// The request context governs, so a client that gives up stops the
 		// work rather than leaving it running against somebody's DNS.
 		err := s.core.RunScan(r.Context(), req)
-		s.publish(event.EventScanProgress, core.NewScanOutcome(req, err))
+		s.publishForProfile(profileID, event.EventScanProgress, core.NewScanOutcomeForProfile(profileID, req, err))
 
 		if err != nil {
 			// A partial scan is reported as such. The results that did
@@ -829,14 +1006,15 @@ func (s *server) handleTriggerScan(w http.ResponseWriter, r *http.Request) {
 	s.inflight.Add(1)
 	go func() {
 		defer s.inflight.Done()
-		err := s.core.RunScan(context.Background(), req)
+		bgCtx := core.WithProfile(context.Background(), profileID)
+		err := s.core.RunScan(bgCtx, req)
 		if err != nil {
 			log.Printf("trawl: %v", err)
 		}
 		// The outcome travels with the event because this path has already
 		// answered 202: the response cannot carry it, so the event is the
 		// only place the caller can learn how the scan ended.
-		s.publish(event.EventScanProgress, core.NewScanOutcome(req, err))
+		s.publishForProfile(profileID, event.EventScanProgress, core.NewScanOutcomeForProfile(profileID, req, err))
 	}()
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "started"})
@@ -860,7 +1038,7 @@ func (s *server) handleEnqueueJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.publish(event.EventJobEnqueued, job)
+	s.publishForProfile(job.ProfileID, event.EventJobEnqueued, job)
 	writeJSON(w, http.StatusCreated, job)
 }
 
@@ -871,7 +1049,30 @@ func (s *server) handlePopJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, err := s.store.PopJob(r.Context(), jobType)
+	ctx := r.Context()
+	rawProfile := strings.TrimSpace(r.Header.Get("X-Trawl-Profile"))
+	if rawProfile == "" {
+		rawProfile = strings.TrimSpace(r.URL.Query().Get("profile"))
+	}
+	if rawProfile == "" {
+		// A shared worker pool without a pinned profile claims the oldest
+		// pending job across any profile and receives job.ProfileID on the
+		// claimed payload so it can tag its subsequent ingest calls.
+		ctx = core.WithAllProfiles(ctx)
+	} else {
+		exists, err := s.core.ProfileExists(ctx, rawProfile)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if !exists {
+			writeError(w, http.StatusNotFound, fmt.Errorf("%w: %q", core.ErrProfileNotFound, rawProfile))
+			return
+		}
+		ctx = core.WithProfile(ctx, rawProfile)
+	}
+
+	job, err := s.store.PopJob(ctx, jobType)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -884,7 +1085,7 @@ func (s *server) handlePopJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.publish(event.EventJobStarted, job)
+	s.publishForProfile(job.ProfileID, event.EventJobStarted, job)
 	writeJSON(w, http.StatusOK, job)
 }
 
@@ -1029,10 +1230,14 @@ func (s *server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 func (s *server) publish(eventType event.EventType, payload any) {
+	s.publishForProfile("", eventType, payload)
+}
+
+func (s *server) publishForProfile(profileID string, eventType event.EventType, payload any) {
 	if s.bus == nil {
 		return
 	}
-	s.bus.Publish(context.Background(), event.Event{Type: eventType, Payload: payload})
+	s.bus.Publish(context.Background(), event.Event{Type: eventType, ProfileID: profileID, Payload: payload})
 }
 
 func decodeJSON(r *http.Request, dest any) error {

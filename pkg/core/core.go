@@ -246,7 +246,7 @@ func (c *Core) ApplyFeedSnapshot(ctx context.Context, snapshot *feed.Snapshot, e
 		return nil, err
 	}
 	for _, r := range regs {
-		c.bus.Publish(ctx, event.Event{Type: event.EventRegressionNew, Timestamp: r.ConfirmedAt, Payload: r})
+		c.bus.Publish(ctx, event.Event{Type: event.EventRegressionNew, ProfileID: store.ProfileFrom(ctx), Timestamp: r.ConfirmedAt, Payload: r})
 	}
 	return regs, nil
 }
@@ -427,6 +427,7 @@ func (c *Core) RefreshCandidates(ctx context.Context, rawEndpoints map[string]st
 	}
 	c.bus.Publish(ctx, event.Event{
 		Type:      event.EventAssetUpdated,
+		ProfileID: store.ProfileFrom(ctx),
 		Timestamp: time.Now().UTC(),
 		Payload:   summary,
 	})
@@ -442,7 +443,7 @@ func (c *Core) RemoveAsset(ctx context.Context, id string) error {
 	if err := c.store.DeleteAsset(ctx, id); err != nil {
 		return fmt.Errorf("trawl: removing asset %s: %w", id, err)
 	}
-	c.bus.Publish(ctx, event.Event{Type: event.EventAssetUpdated})
+	c.bus.Publish(ctx, event.Event{Type: event.EventAssetUpdated, ProfileID: store.ProfileFrom(ctx)})
 	return nil
 }
 
@@ -457,28 +458,58 @@ func (c *Core) EraseDiscoveredData(ctx context.Context) error {
 	if err := c.store.EraseDiscoveredData(ctx); err != nil {
 		return fmt.Errorf("trawl: erasing discovered data: %w", err)
 	}
-	c.bus.Publish(ctx, event.Event{Type: event.EventDataErased})
+	c.bus.Publish(ctx, event.Event{Type: event.EventDataErased, ProfileID: store.ProfileFrom(ctx)})
 	return nil
 }
 
 // ─── Settings and scope ──────────────────────────────────────────────────────
 
 func (c *Core) Setting(ctx context.Context, key string) (string, error) {
+	if key == ScopeSettingsKey {
+		if p, err := c.store.GetProfile(ctx, store.ProfileFrom(ctx)); err == nil && p != nil {
+			return p.ScopeJSON, nil
+		}
+	}
 	return c.store.GetSetting(ctx, key)
 }
 
 func (c *Core) SaveSetting(ctx context.Context, key, value string) error {
+	if key == ScopeSettingsKey {
+		profileID := store.ProfileFrom(ctx)
+		if p, err := c.store.GetProfile(ctx, profileID); err == nil && p != nil {
+			p.ScopeJSON = value
+			if err := c.store.SaveProfile(ctx, p); err != nil {
+				return err
+			}
+			if profileID == store.DefaultProfileID {
+				_ = c.store.SaveSetting(ctx, key, value)
+			}
+			c.bus.Publish(ctx, event.Event{
+				Type:      event.EventProfileUpdated,
+				ProfileID: profileID,
+				Payload:   map[string]any{"action": "scope", "profileId": profileID},
+			})
+			return nil
+		}
+	}
 	return c.store.SaveSetting(ctx, key, value)
 }
 
-// Scope reads the authorisation record, failing closed.
+// Scope reads the authorisation record for the context scan profile, failing
+// closed.
 //
 // An absent, unparseable or unsigned record yields the zero Scope, which
 // authorises nothing. The alternative — treating a malformed record as
-// permissive — would turn a corrupted settings row into an unbounded scan.
+// permissive — would turn a corrupted record into an unbounded scan.
 func (c *Core) Scope(ctx context.Context) Scope {
-	raw, err := c.store.GetSetting(ctx, ScopeSettingsKey)
-	if err != nil || strings.TrimSpace(raw) == "" {
+	profileID := store.ProfileFrom(ctx)
+	var raw string
+	if p, err := c.store.GetProfile(ctx, profileID); err == nil && p != nil {
+		raw = p.ScopeJSON
+	} else if profileID == store.DefaultProfileID {
+		raw, _ = c.store.GetSetting(ctx, ScopeSettingsKey)
+	}
+	if strings.TrimSpace(raw) == "" {
 		return Scope{}
 	}
 	var s Scope
@@ -491,13 +522,47 @@ func (c *Core) Scope(ctx context.Context) Scope {
 	return s
 }
 
-// SaveScope persists the authorisation record.
+// ScopeRecord reads the raw stored scope for the context profile including
+// unsigned drafts, so the UI can display and edit targets before signing.
+func (c *Core) ScopeRecord(ctx context.Context) Scope {
+	profileID := store.ProfileFrom(ctx)
+	if p, err := c.store.GetProfile(ctx, profileID); err == nil && p != nil {
+		return decodeProfileScope(p.ScopeJSON)
+	}
+	if profileID == store.DefaultProfileID {
+		raw, _ := c.store.GetSetting(ctx, ScopeSettingsKey)
+		return decodeProfileScope(raw)
+	}
+	return Scope{}
+}
+
+// SaveScope persists the authorisation record on the context scan profile.
 func (c *Core) SaveScope(ctx context.Context, s Scope) error {
 	payload, err := json.Marshal(s)
 	if err != nil {
 		return fmt.Errorf("core: encoding the scope: %w", err)
 	}
-	return c.store.SaveSetting(ctx, ScopeSettingsKey, string(payload))
+	profileID := store.ProfileFrom(ctx)
+	p, err := c.store.GetProfile(ctx, profileID)
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return fmt.Errorf("%w: %q", ErrProfileNotFound, profileID)
+	}
+	p.ScopeJSON = string(payload)
+	if err := c.store.SaveProfile(ctx, p); err != nil {
+		return err
+	}
+	if profileID == store.DefaultProfileID {
+		_ = c.store.SaveSetting(ctx, ScopeSettingsKey, string(payload))
+	}
+	c.bus.Publish(ctx, event.Event{
+		Type:      event.EventProfileUpdated,
+		ProfileID: profileID,
+		Payload:   map[string]any{"action": "scope", "profileId": profileID},
+	})
+	return nil
 }
 
 // ─── Email posture ───────────────────────────────────────────────────────────
@@ -563,7 +628,7 @@ func (c *Core) AssessDomainWithOptions(ctx context.Context, domain string, opts 
 	}
 	view, err := c.assessment.AssessWithOptions(ctx, domain, scope.SeedDomainsList, scope.ConsentedEndpoints, opts)
 	if err == nil {
-		c.bus.Publish(ctx, event.Event{Type: event.EventAssetUpdated})
+		c.bus.Publish(ctx, event.Event{Type: event.EventAssetUpdated, ProfileID: store.ProfileFrom(ctx)})
 	}
 	return view, err
 }
@@ -620,8 +685,9 @@ func (c *Core) probeDiscoveredServices(ctx context.Context, profile vprobe.Disco
 	started := time.Now().UTC()
 	sweepRunID := "run-" + uuid.NewString()
 	sweepCtx := store.WithRun(ctx, store.RunRef{ID: sweepRunID, Kind: store.RunServiceProbe})
-	c.bus.Publish(ctx, event.Event{Type: event.EventScanProgress, Payload: ServiceProbeProgress{
-		Phase: "service-probe-started", Profile: string(profile), Total: total,
+	profileID := store.ProfileFrom(ctx)
+	c.bus.Publish(ctx, event.Event{Type: event.EventScanProgress, ProfileID: profileID, Payload: ServiceProbeProgress{
+		Phase: "service-probe-started", ProfileID: profileID, Profile: string(profile), Total: total,
 	}})
 	completed := 0
 	for _, asset := range targets {
@@ -647,7 +713,7 @@ func (c *Core) probeDiscoveredServices(ctx context.Context, profile vprobe.Disco
 			mu.Lock()
 			completed++
 			progress := ServiceProbeProgress{
-				Phase: "service-probe-progress", Profile: string(profile),
+				Phase: "service-probe-progress", ProfileID: profileID, Profile: string(profile),
 				AssetID: asset.ID, Host: asset.Value, Completed: completed,
 				Total: total, Observations: len(observations), Exposed: exposed,
 			}
@@ -656,7 +722,7 @@ func (c *Core) probeDiscoveredServices(ctx context.Context, profile vprobe.Disco
 				progress.Error = err.Error()
 			}
 			mu.Unlock()
-			c.bus.Publish(ctx, event.Event{Type: event.EventScanProgress, Payload: progress})
+			c.bus.Publish(ctx, event.Event{Type: event.EventScanProgress, ProfileID: profileID, Payload: progress})
 		}()
 	}
 	wg.Wait()
@@ -714,6 +780,7 @@ type ScanRequest struct {
 // has finished.
 type ServiceProbeProgress struct {
 	Phase        string `json:"phase"`
+	ProfileID    string `json:"profileId,omitempty"`
 	Profile      string `json:"profile"`
 	AssetID      string `json:"assetId"`
 	Host         string `json:"host"`
@@ -734,6 +801,8 @@ type ServiceProbeProgress struct {
 // One capability failing never cancels the others. A domain whose nameservers
 // are down must not deny the operator their repository findings.
 func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
+	cfg := c.profileScanConfig(ctx)
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var failures []error
@@ -752,44 +821,67 @@ func (c *Core) RunScan(ctx context.Context, req ScanRequest) error {
 		// discovered domain and subdomain (from both subfinder and Vantage CT
 		// discovery) is in the asset store before service probing runs.
 		var discoverWG sync.WaitGroup
-		discoverWG.Add(2)
-		go func() {
-			defer discoverWG.Done()
-			if err := c.networkScanner.DiscoverSubdomains(ctx, req.Domain); err != nil {
-				record(fmt.Errorf("discovery: %w", err))
-			}
-		}()
-		go func() {
-			defer discoverWG.Done()
-			hasThirdParty := len(c.Scope(ctx).ConsentedEndpoints) > 0
-			if _, err := c.AssessDomainWithOptions(ctx, req.Domain, service.AssessOptions{
-				Discover: hasThirdParty,
-			}); err != nil {
-				record(fmt.Errorf("assessment: %w", err))
-			}
-		}()
+		if cfg.EnableSubdomainDiscovery {
+			discoverWG.Add(1)
+			go func() {
+				defer discoverWG.Done()
+				if err := c.networkScanner.DiscoverSubdomains(ctx, req.Domain); err != nil {
+					record(fmt.Errorf("discovery: %w", err))
+				}
+			}()
+		}
+		if cfg.EnableDomainAssessment {
+			discoverWG.Add(1)
+			go func() {
+				defer discoverWG.Done()
+				hasThirdParty := len(c.Scope(ctx).ConsentedEndpoints) > 0
+				if _, err := c.AssessDomainWithOptions(ctx, req.Domain, service.AssessOptions{
+					Profile:        cfg.AssessmentProfile,
+					Discover:       cfg.DiscoverExternal && hasThirdParty,
+					DiscoverActive: cfg.DiscoverActive,
+					DiscoverBudget: cfg.DiscoverBudget,
+					ProbeAddresses: cfg.ProbeAddresses,
+				}); err != nil {
+					record(fmt.Errorf("assessment: %w", err))
+				}
+			}()
+		}
 
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			discoverWG.Wait()
-			if err := c.probeDiscoveredServices(ctx, vprobe.DiscoveryMostCommon, req.Domain); err != nil {
-				record(fmt.Errorf("service exposure: %w", err))
+		if cfg.EnableServiceProbe {
+			probeProfile := vprobe.DiscoveryProfile(cfg.ServiceProbeProfile)
+			if probeProfile == "" {
+				probeProfile = vprobe.DiscoveryMostCommon
 			}
-		}()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				discoverWG.Wait()
+				if err := c.probeDiscoveredServices(ctx, probeProfile, req.Domain); err != nil {
+					record(fmt.Errorf("service exposure: %w", err))
+				}
+			}()
+		} else {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				discoverWG.Wait()
+			}()
+		}
 
 		// Email-authentication posture, now assessed through the same
 		// scope-guarded adapter as everything else.
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if _, err := c.ScanEmailPosture(ctx, req.Domain); err != nil {
-				record(fmt.Errorf("email posture: %w", err))
-			}
-		}()
+		if cfg.EnableEmailPosture {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := c.ScanEmailPosture(ctx, req.Domain); err != nil {
+					record(fmt.Errorf("email posture: %w", err))
+				}
+			}()
+		}
 	}
 
-	if req.RepoURL != "" {
+	if req.RepoURL != "" && cfg.EnableSecretScan {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

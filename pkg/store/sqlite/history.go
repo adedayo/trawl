@@ -73,14 +73,20 @@ func (s *SQLiteStore) newEvent(ctx context.Context, source, rowID, assetID strin
 }
 
 // appendEvent is the only statement in the engine that writes finding_events.
+// profile_id is derived from the asset row whenever present so that cross-profile
+// global feed updates stamp each event with its owning profile automatically.
 func appendEvent(ctx context.Context, ex execer, e *store.FindingEvent) error {
 	_, err := ex.ExecContext(ctx, `
 	INSERT INTO finding_events (
-		id, finding_key, source, row_id, asset_id, type, at, run_id, cause,
+		id, profile_id, finding_key, source, row_id, asset_id, type, at, run_id, cause,
 		prev_severity, severity, prev_priority, priority,
 		library_version, registry_version, snapshot_id, note
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.Key, e.Source, e.RowID, e.AssetID, string(e.Type), formatTS(e.At), e.RunID, e.Cause,
+	) VALUES (
+		?, COALESCE((SELECT profile_id FROM assets WHERE id = ?), ?),
+		?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+	)`,
+		e.ID, e.AssetID, store.ProfileFrom(ctx),
+		e.Key, e.Source, e.RowID, e.AssetID, string(e.Type), formatTS(e.At), e.RunID, e.Cause,
 		string(e.PrevSeverity), string(e.Severity), e.PrevPriority, e.Priority,
 		e.LibraryVersion, e.RegistryVersion, e.SnapshotID, e.Note)
 	if err != nil {
@@ -196,6 +202,10 @@ func (s *SQLiteStore) GetFindingEvents(ctx context.Context, q store.EventQuery) 
 		FROM finding_events`
 	var where []string
 	var args []any
+	if !store.AllProfiles(ctx) {
+		where = append(where, "profile_id = ?")
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if q.Key != "" {
 		where = append(where, "finding_key = ?")
 		args = append(args, q.Key)
@@ -263,6 +273,7 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 		run.Outcome = "completed"
 	}
 
+	profileID := store.ProfileFrom(ctx)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to begin run record: %w", err)
@@ -270,10 +281,10 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `
-	INSERT INTO scan_runs (id, kind, asset_id, profile, outcome, error, library_version, registry_version,
+	INSERT INTO scan_runs (id, profile_id, kind, asset_id, profile, outcome, error, library_version, registry_version,
 		started_at, finished_at, cov_total, cov_ok, cov_not_found, cov_not_checked, cov_check_failed)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		run.ID, run.Kind, run.AssetID, run.Profile, run.Outcome, run.Error, run.LibraryVersion, run.RegistryVersion,
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.ID, profileID, run.Kind, run.AssetID, run.Profile, run.Outcome, run.Error, run.LibraryVersion, run.RegistryVersion,
 		formatTS(run.StartedAt), formatTS(run.FinishedAt),
 		run.Coverage.Total, run.Coverage.OK, run.Coverage.NotFound, run.Coverage.NotChecked, run.Coverage.CheckFailed); err != nil {
 		return fmt.Errorf("failed to record scan run %s: %w", run.ID, err)
@@ -281,19 +292,25 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 
 	sum := store.ScanSummary{RunID: run.ID, At: run.FinishedAt}
 
-	// Open findings by rank. Priority is the deterministic ranking where one
-	// exists; a signal observation is rated by its severity, and a secret by
-	// whether it was verified live. Observations recorded at a state that is
-	// not an assessment are not findings and are not counted.
+	// Open findings by rank, scoped strictly to this profile's estate. Priority
+	// is the deterministic ranking where one exists; a signal observation is
+	// rated by its severity, and a secret by whether it was verified live.
+	// Observations recorded at a state that is not an assessment are not
+	// findings and are not counted.
 	rows, err := tx.QueryContext(ctx, `
 	SELECT sev, COUNT(*) FROM (
-		SELECT COALESCE(NULLIF(priority,''), severity) AS sev FROM findings WHERE COALESCE(status,'open') != 'resolved'
+		SELECT COALESCE(NULLIF(f.priority,''), f.severity) AS sev
+		FROM findings f JOIN assets a ON a.id = f.asset_id
+		WHERE a.profile_id = ? AND COALESCE(f.status,'open') != 'resolved'
 		UNION ALL
-		SELECT severity FROM signal_observations
-			WHERE COALESCE(status,'open') != 'resolved' AND state IN ('ok','not_found')
+		SELECT o.severity
+		FROM signal_observations o JOIN assets a ON a.id = o.asset_id
+		WHERE a.profile_id = ? AND COALESCE(o.status,'open') != 'resolved' AND o.state IN ('ok','not_found')
 		UNION ALL
-		SELECT CASE verified WHEN 1 THEN 'critical' ELSE 'high' END FROM secret_findings WHERE COALESCE(status,'open') != 'resolved'
-	) GROUP BY sev`)
+		SELECT CASE sf.verified WHEN 1 THEN 'critical' ELSE 'high' END
+		FROM secret_findings sf JOIN assets a ON a.id = sf.asset_id
+		WHERE a.profile_id = ? AND COALESCE(sf.status,'open') != 'resolved'
+	) GROUP BY sev`, profileID, profileID, profileID)
 	if err != nil {
 		return fmt.Errorf("failed to summarise open findings: %w", err)
 	}
@@ -326,13 +343,14 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 
 	if err := tx.QueryRowContext(ctx, `
 	SELECT
-		(SELECT COUNT(*) FROM findings WHERE status = 'resolved') +
-		(SELECT COUNT(*) FROM signal_observations WHERE status = 'resolved') +
-		(SELECT COUNT(*) FROM secret_findings WHERE status = 'resolved')`).Scan(&sum.Resolved); err != nil {
+		(SELECT COUNT(*) FROM findings f JOIN assets a ON a.id = f.asset_id WHERE a.profile_id = ? AND f.status = 'resolved') +
+		(SELECT COUNT(*) FROM signal_observations o JOIN assets a ON a.id = o.asset_id WHERE a.profile_id = ? AND o.status = 'resolved') +
+		(SELECT COUNT(*) FROM secret_findings sf JOIN assets a ON a.id = sf.asset_id WHERE a.profile_id = ? AND sf.status = 'resolved')`,
+		profileID, profileID, profileID).Scan(&sum.Resolved); err != nil {
 		return fmt.Errorf("failed to count resolved findings: %w", err)
 	}
 
-	evRows, err := tx.QueryContext(ctx, `SELECT type, COUNT(*) FROM finding_events WHERE run_id = ? GROUP BY type`, run.ID)
+	evRows, err := tx.QueryContext(ctx, `SELECT type, COUNT(*) FROM finding_events WHERE profile_id = ? AND run_id = ? GROUP BY type`, profileID, run.ID)
 	if err != nil {
 		return fmt.Errorf("failed to count run transitions: %w", err)
 	}
@@ -357,9 +375,9 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 	evRows.Close()
 
 	if _, err := tx.ExecContext(ctx, `
-	INSERT INTO scan_summaries (run_id, at, critical, high, medium, low, info, open_total, resolved_total, new_count, resolved_count)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		sum.RunID, formatTS(sum.At), sum.Critical, sum.High, sum.Medium, sum.Low, sum.Info,
+	INSERT INTO scan_summaries (run_id, profile_id, at, critical, high, medium, low, info, open_total, resolved_total, new_count, resolved_count)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sum.RunID, profileID, formatTS(sum.At), sum.Critical, sum.High, sum.Medium, sum.Low, sum.Info,
 		sum.Open, sum.Resolved, sum.New, sum.ResolvedInRun); err != nil {
 		return fmt.Errorf("failed to record run summary %s: %w", run.ID, err)
 	}
@@ -372,7 +390,7 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 	}
 	if days, convErr := strconv.Atoi(strings.TrimSpace(raw.String)); convErr == nil && days > 0 {
 		cutoff := run.FinishedAt.AddDate(0, 0, -days)
-		if _, err := tx.ExecContext(ctx, `DELETE FROM scan_summaries WHERE at < ?`, formatTS(cutoff)); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM scan_summaries WHERE profile_id = ? AND at < ?`, profileID, formatTS(cutoff)); err != nil {
 			return fmt.Errorf("failed to prune run summaries: %w", err)
 		}
 	}
@@ -387,8 +405,13 @@ func (s *SQLiteStore) RecordScanRun(ctx context.Context, run *store.ScanRun) err
 func (s *SQLiteStore) GetScanRuns(ctx context.Context, limit int) ([]store.ScanRun, error) {
 	query := `SELECT id, kind, asset_id, profile, outcome, error, library_version, registry_version,
 		started_at, finished_at, cov_total, cov_ok, cov_not_found, cov_not_checked, cov_check_failed
-		FROM scan_runs ORDER BY finished_at DESC, rowid DESC`
+		FROM scan_runs`
 	var args []any
+	if !store.AllProfiles(ctx) {
+		query += " WHERE profile_id = ?"
+		args = append(args, store.ProfileFrom(ctx))
+	}
+	query += " ORDER BY finished_at DESC, rowid DESC"
 	if limit > 0 {
 		query += " LIMIT ?"
 		args = append(args, limit)
@@ -423,10 +446,18 @@ func (s *SQLiteStore) GetScanRuns(ctx context.Context, limit int) ([]store.ScanR
 // GetScanSummaries lists summaries from since, oldest first.
 func (s *SQLiteStore) GetScanSummaries(ctx context.Context, since time.Time) ([]store.ScanSummary, error) {
 	query := `SELECT run_id, at, critical, high, medium, low, info, open_total, resolved_total, new_count, resolved_count FROM scan_summaries`
+	var where []string
 	var args []any
+	if !store.AllProfiles(ctx) {
+		where = append(where, "profile_id = ?")
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if !since.IsZero() {
-		query += " WHERE at >= ?"
+		where = append(where, "at >= ?")
 		args = append(args, formatTS(since))
+	}
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
 	}
 	query += " ORDER BY at, rowid"
 	rows, err := s.reader().QueryContext(ctx, query, args...)
@@ -454,7 +485,7 @@ func (s *SQLiteStore) GetScanSummaries(ctx context.Context, since time.Time) ([]
 // PruneScanSummaries drops summaries older than before. Events and runs are
 // untouched.
 func (s *SQLiteStore) PruneScanSummaries(ctx context.Context, before time.Time) (int, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM scan_summaries WHERE at < ?`, formatTS(before))
+	res, err := s.db.ExecContext(ctx, `DELETE FROM scan_summaries WHERE profile_id = ? AND at < ?`, store.ProfileFrom(ctx), formatTS(before))
 	if err != nil {
 		return 0, fmt.Errorf("failed to prune run summaries: %w", err)
 	}
@@ -542,7 +573,8 @@ func (s *SQLiteStore) ResolveSecretFindings(ctx context.Context, repoURL string,
 
 	rows, err := tx.QueryContext(ctx, `
 	SELECT id, asset_id, verified FROM secret_findings
-	WHERE repo_url = ? AND COALESCE(status,'open') != 'resolved'`, repoURL)
+	WHERE repo_url = ? AND asset_id IN (SELECT id FROM assets WHERE profile_id = ?) AND COALESCE(status,'open') != 'resolved'`,
+		repoURL, store.ProfileFrom(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("failed to read open secrets: %w", err)
 	}

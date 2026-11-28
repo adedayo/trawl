@@ -15,6 +15,10 @@ type ScanOutcome struct {
 	// inspecting which other fields happen to be set.
 	Phase string `json:"phase"`
 
+	// ProfileID identifies which scan profile this completion belongs to so
+	// clients viewing another profile ignore unrelated completion events.
+	ProfileID string `json:"profileId,omitempty"`
+
 	Domain  string `json:"domain,omitempty"`
 	RepoURL string `json:"repoUrl,omitempty"`
 
@@ -50,5 +54,13 @@ func NewScanOutcome(req ScanRequest, err error) ScanOutcome {
 		out.Status = ScanStatusPartial
 		out.Error = err.Error()
 	}
+	return out
+}
+
+// NewScanOutcomeForProfile builds the completion payload tagged with the
+// profile that ran the scan.
+func NewScanOutcomeForProfile(profileID string, req ScanRequest, err error) ScanOutcome {
+	out := NewScanOutcome(req, err)
+	out.ProfileID = profileID
 	return out
 }

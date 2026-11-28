@@ -154,6 +154,10 @@ func (s *SQLiteStore) querySignalObservations(ctx context.Context, assetID strin
 	FROM signal_observations`
 	var where []string
 	args := []any{}
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if assetID != "" {
 		where = append(where, `asset_id = ?`)
 		args = append(args, assetID)
@@ -315,10 +319,18 @@ func (s *SQLiteStore) RecordAssessmentCoverage(ctx context.Context, cov *store.A
 
 func (s *SQLiteStore) GetAssessmentCoverage(ctx context.Context, assetID string) ([]store.AssessmentCoverage, error) {
 	query := `SELECT id, asset_id, check_id, state, reason, library_version, assessed_at FROM assessment_coverage`
+	var where []string
 	args := []any{}
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if assetID != "" {
-		query += ` WHERE asset_id = ?`
+		where = append(where, `asset_id = ?`)
 		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	query += ` ORDER BY check_id`
 
@@ -386,10 +398,18 @@ func (s *SQLiteStore) RecordAssessmentRun(ctx context.Context, run *store.Assess
 // error: never having been assessed is an ordinary state, not a fault.
 func (s *SQLiteStore) GetAssessmentRuns(ctx context.Context, assetID string) ([]store.AssessmentRun, error) {
 	query := `SELECT asset_id, outcome, error, profile, library_version, started_at, finished_at FROM assessment_runs`
+	var where []string
 	args := []any{}
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if assetID != "" {
-		query += ` WHERE asset_id = ?`
+		where = append(where, `asset_id = ?`)
 		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	query += ` ORDER BY asset_id`
 

@@ -237,4 +237,43 @@ describe('WailsIpcService findings read model', () => {
     await ipc.refreshFindingViews().catch(() => undefined);
     expect(spy).toHaveBeenLastCalledWith('2026-10-01T00:00:00.000Z');
   });
+
+  it('switches scan profiles and reloads scope and estate views', async () => {
+    const setActive = vi.spyOn(ipc.transport, 'setActiveProfileId').mockResolvedValue();
+    const setClient = vi.spyOn(ipc.transport as any, 'setClientProfileId');
+    vi.spyOn(ipc.transport, 'getProfiles').mockResolvedValue([]);
+    const loadSettings = vi.spyOn(ipc, 'loadSettings').mockResolvedValue();
+    const refreshAll = vi.spyOn(ipc, 'refreshAll').mockResolvedValue();
+
+    await ipc.switchProfile('prof-eu');
+
+    expect(setClient).toHaveBeenCalledWith('prof-eu');
+    expect(setActive).toHaveBeenCalledWith('prof-eu');
+    expect(ipc.activeProfileId()).toBe('prof-eu');
+    expect(loadSettings).toHaveBeenCalledTimes(1);
+    expect(refreshAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores scan progress events belonging to a different profile', () => {
+    ipc.activeProfileId.set('prof-beta');
+    ipc.assessmentProgress.set(null);
+
+    const handlers = (ipc.transport as any).handlers as Map<string, Set<(p: any) => void>>;
+    handlers.get('scan:progress')?.forEach(h =>
+      h({ profileId: 'prof-alpha', domain: 'alpha.example', check: 'spf', checksDone: 1, checksTotal: 5 })
+    );
+
+    expect(ipc.assessmentProgress()).toBeNull();
+
+    handlers.get('scan:progress')?.forEach(h =>
+      h({ profileId: 'prof-beta', domain: 'beta.example', check: 'spf', checksDone: 2, checksTotal: 5 })
+    );
+
+    expect(ipc.assessmentProgress()).toEqual({
+      domain: 'beta.example',
+      check: 'spf',
+      done: 2,
+      total: 5
+    });
+  });
 });

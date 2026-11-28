@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/adedayo/trawl/pkg/store"
 )
@@ -92,12 +93,25 @@ func (s *SQLiteStore) ReplaceAssetAttribution(
 // outside every published range, or that the ranges never loaded — and
 // leading with them would bury the attributions that are actually settled.
 func (s *SQLiteStore) GetAssetAttribution(ctx context.Context, assetID string) ([]store.AssetAttribution, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	query := `
 		SELECT asset_id, host, role, address, provider, region, jurisdiction, source, library_version, observed_at
-		FROM asset_attribution
-		WHERE ? = '' OR asset_id = ?
-		ORDER BY asset_id ASC, (provider = '') ASC, provider ASC, host ASC, address ASC
-	`, assetID, assetID)
+		FROM asset_attribution`
+	var where []string
+	var args []any
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
+	if assetID != "" {
+		where = append(where, `asset_id = ?`)
+		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	query += ` ORDER BY asset_id ASC, (provider = '') ASC, provider ASC, host ASC, address ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("attribution: querying: %w", err)
 	}
@@ -135,12 +149,25 @@ func scanAttribution(rows *sql.Rows) ([]store.AssetAttribution, error) {
 // the strongest. A list led by a fetch from this morning invites the reader to
 // stop there and conclude the attribution is fresh.
 func (s *SQLiteStore) GetAttributionProvenance(ctx context.Context, assetID string) ([]store.AttributionProvenance, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	query := `
 		SELECT asset_id, provider, url, fetched_at
-		FROM attribution_provenance
-		WHERE ? = '' OR asset_id = ?
-		ORDER BY fetched_at ASC, provider ASC
-	`, assetID, assetID)
+		FROM attribution_provenance`
+	var where []string
+	var args []any
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
+	if assetID != "" {
+		where = append(where, `asset_id = ?`)
+		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	query += ` ORDER BY fetched_at ASC, provider ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("attribution: querying provenance: %w", err)
 	}

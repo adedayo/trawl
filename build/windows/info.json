@@ -1,15 +1,15 @@
 {
   "fixed": {
-    "file_version": "${.Info.ProductVersion}"
+    "file_version": "0.3.1"
   },
   "info": {
     "0000": {
-      "ProductVersion": "${.Info.ProductVersion}",
+      "ProductVersion": "0.3.1",
       "CompanyName": "Adedayo Adetoye",
       "FileDescription": "Trawl — continuous external attack surface monitoring",
-      "LegalCopyright": "${.Info.Copyright}",
+      "LegalCopyright": "Copyright © 2026 Adedayo Adetoye. Licensed under the Apache License 2.0.",
       "ProductName": "Trawl",
-      "Comments": "${.Info.Comments}"
+      "Comments": "Continuous external attack surface monitoring and continuous external control validation."
     }
   }
 }

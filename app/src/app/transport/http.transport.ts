@@ -1,5 +1,5 @@
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingFilter, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from '../models/types';
-import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, DiscoveryOptions, DiscoveryResult, Scope, TrawlTransport } from './trawl-transport';
+import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI } from './trawl-transport';
 
 /**
  * HttpTransport speaks to the headless Trawl server over its REST API and
@@ -25,8 +25,21 @@ export class HttpTransport implements TrawlTransport {
    */
   private streamDown = false;
   private readonly handlers = new Map<string, Set<(payload: any) => void>>();
+  private profileId = 'default';
 
   constructor(private readonly baseUrl: string = '') {}
+
+  setClientProfileId(id: string): void {
+    this.profileId = (id || 'default').trim() || 'default';
+  }
+
+  private headers(extra?: Record<string, string>): Record<string, string> {
+    return {
+      Accept: 'application/json',
+      'X-Trawl-Profile': this.profileId,
+      ...(extra ?? {})
+    };
+  }
 
   private url(path: string): string {
     return `${this.baseUrl}${path}`;
@@ -35,7 +48,7 @@ export class HttpTransport implements TrawlTransport {
   private async get<T>(path: string, fallback: T): Promise<T> {
     try {
       const response = await fetch(this.url(path), {
-        headers: { Accept: 'application/json' }
+        headers: this.headers()
       });
       if (!response.ok) {
         console.error(`Trawl: GET ${path} failed with ${response.status}`);
@@ -52,7 +65,7 @@ export class HttpTransport implements TrawlTransport {
     try {
       const response = await fetch(this.url(path), {
         method,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: this.headers({ 'Content-Type': 'application/json' }),
         body: body === undefined ? undefined : JSON.stringify(body)
       });
       if (!response.ok) {
@@ -71,6 +84,94 @@ export class HttpTransport implements TrawlTransport {
 
   getVersion(): Promise<BuildInfo | null> {
     return this.get<BuildInfo | null>('/api/v1/version', null);
+  }
+
+  getProfiles(): Promise<ScanProfileUI[]> {
+    return this.get<ScanProfileUI[]>('/api/v1/profiles', []);
+  }
+
+  getProfile(id: string): Promise<ScanProfileUI | null> {
+    return this.get<ScanProfileUI | null>(`/api/v1/profiles/${encodeURIComponent(id)}`, null);
+  }
+
+  async createProfile(req: CreateProfileRequestUI): Promise<ScanProfileUI> {
+    const response = await fetch(this.url('/api/v1/profiles'), {
+      method: 'POST',
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(req)
+    });
+    if (!response.ok) {
+      const msg = await this.errorMessage(response, `creating profile failed with ${response.status}`);
+      throw new Error(msg);
+    }
+    return (await response.json()) as ScanProfileUI;
+  }
+
+  async updateProfile(id: string, req: UpdateProfileRequestUI): Promise<ScanProfileUI> {
+    const response = await fetch(this.url(`/api/v1/profiles/${encodeURIComponent(id)}`), {
+      method: 'PUT',
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(req)
+    });
+    if (!response.ok) {
+      const msg = await this.errorMessage(response, `updating profile failed with ${response.status}`);
+      throw new Error(msg);
+    }
+    return (await response.json()) as ScanProfileUI;
+  }
+
+  async duplicateProfile(id: string, newName = ''): Promise<ScanProfileUI> {
+    const response = await fetch(this.url(`/api/v1/profiles/${encodeURIComponent(id)}/duplicate`), {
+      method: 'POST',
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ name: newName })
+    });
+    if (!response.ok) {
+      const msg = await this.errorMessage(response, `duplicating profile failed with ${response.status}`);
+      throw new Error(msg);
+    }
+    return (await response.json()) as ScanProfileUI;
+  }
+
+  async deleteProfile(id: string): Promise<void> {
+    const response = await fetch(this.url(`/api/v1/profiles/${encodeURIComponent(id)}`), {
+      method: 'DELETE',
+      headers: this.headers()
+    });
+    if (!response.ok) {
+      const msg = await this.errorMessage(response, `deleting profile failed with ${response.status}`);
+      throw new Error(msg);
+    }
+  }
+
+  async getActiveProfileId(): Promise<string> {
+    const res = await this.get<{ profileId?: string } | null>('/api/v1/profiles/active', null);
+    return res?.profileId || 'default';
+  }
+
+  async setActiveProfileId(id: string): Promise<void> {
+    this.setClientProfileId(id);
+    const response = await fetch(this.url('/api/v1/profiles/active'), {
+      method: 'PUT',
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ profileId: id })
+    });
+    if (!response.ok) {
+      const msg = await this.errorMessage(response, `switching profile failed with ${response.status}`);
+      throw new Error(msg);
+    }
+  }
+
+  private async errorMessage(response: Response, fallback: string): Promise<string> {
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data?.error) {
+        return data.error;
+      }
+    } catch {
+      // ignore non-JSON error bodies
+    }
+    return `Trawl: ${fallback}`;
   }
 
   getAssets(status = ''): Promise<any[]> {
@@ -129,7 +230,7 @@ export class HttpTransport implements TrawlTransport {
   async refreshCandidates(force = false): Promise<CandidateRefreshSummaryUI | null> {
     const response = await fetch(this.url('/api/v1/candidates/refresh'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ force })
     });
     if (!response.ok) {
@@ -149,7 +250,7 @@ export class HttpTransport implements TrawlTransport {
   private async postRefresh(body: { epssThreshold: number; feeds?: string[] }): Promise<FeedStatusUI[]> {
     const response = await fetch(this.url('/api/v1/feeds/refresh'), {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body)
     });
     if (!response.ok && response.status !== 207) {
@@ -178,7 +279,7 @@ export class HttpTransport implements TrawlTransport {
    * that failed.
    */
   private async getOrThrow<T>(path: string): Promise<T | undefined> {
-    const response = await fetch(this.url(path), { headers: { Accept: 'application/json' } });
+    const response = await fetch(this.url(path), { headers: this.headers() });
     if (response.status === 404) {
       return undefined;
     }
@@ -267,7 +368,7 @@ export class HttpTransport implements TrawlTransport {
   async eraseDiscoveredData(): Promise<void> {
     const response = await fetch(this.url('/api/v1/discovered-data'), {
       method: 'DELETE',
-      headers: { Accept: 'application/json' }
+      headers: this.headers()
     });
     if (!response.ok) {
       throw new Error(`Trawl: erasing discovered data failed with ${response.status}`);
@@ -287,7 +388,7 @@ export class HttpTransport implements TrawlTransport {
   async discoverRelatedDomains(options: DiscoveryOptions): Promise<DiscoveryResult> {
     const response = await fetch(this.url('/api/v1/discovery/related'), {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(options)
     });
     if (!response.ok) {
@@ -320,7 +421,7 @@ export class HttpTransport implements TrawlTransport {
   private async sendOrThrow(method: string, path: string, body: unknown): Promise<void> {
     const response = await fetch(this.url(path), {
       method,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body)
     });
     if (!response.ok) {
@@ -339,7 +440,7 @@ export class HttpTransport implements TrawlTransport {
   private async mutate(method: string, path: string, body?: unknown): Promise<void> {
     const response = await fetch(this.url(path), {
       method,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: this.headers({ 'Content-Type': 'application/json' }),
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     if (!response.ok) {
@@ -400,8 +501,23 @@ export class HttpTransport implements TrawlTransport {
     let payload: any = null;
     try {
       // The server frames each event as the full bus record; components care
-      // only about its payload, which is what Wails delivers too.
-      payload = JSON.parse(e.data)?.payload ?? null;
+      // only about its payload, which is what Wails delivers too. Attach
+      // profileId when present on the envelope so the UI can filter out live
+      // events belonging to an inactive profile.
+      const parsed = JSON.parse(e.data);
+      const rawPayload = parsed?.payload ?? null;
+      const profileId: string | undefined = parsed?.profileId;
+      if (profileId) {
+        if (rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)) {
+          payload = { profileId, ...rawPayload };
+        } else if (rawPayload === null) {
+          payload = { profileId };
+        } else {
+          payload = rawPayload;
+        }
+      } else {
+        payload = rawPayload;
+      }
     } catch {
       payload = null;
     }

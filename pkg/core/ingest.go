@@ -174,6 +174,7 @@ func (c *Core) CorrelateIngest(ctx context.Context, kind IngestKind, raw []byte)
 	if summary.Assets > 0 || summary.Findings > 0 {
 		c.bus.Publish(ctx, event.Event{
 			Type:      event.EventAssetUpdated,
+			ProfileID: store.ProfileFrom(ctx),
 			Timestamp: now,
 			Payload:   summary,
 		})
@@ -394,6 +395,7 @@ func (c *Core) correlateNuclei(ctx context.Context, recs []nucleiRecord, guard *
 			if isNew {
 				c.bus.Publish(ctx, event.Event{
 					Type:      event.EventFindingNew,
+					ProfileID: store.ProfileFrom(ctx),
 					Timestamp: now,
 					Payload:   finding,
 				})

@@ -1,36 +1,63 @@
+import { Call, Events } from '@wailsio/runtime';
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingFilter, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from '../models/types';
-import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, DiscoveryOptions, DiscoveryResult, Scope, TrawlTransport } from './trawl-transport';
+import { AssessOptionsUI, BuildInfo, CalibrationExperiment, CalibrationReportRow, CreateProfileRequestUI, DiscoveryOptions, DiscoveryResult, ScanProfileUI, Scope, TrawlTransport, UpdateProfileRequestUI } from './trawl-transport';
 
 declare const window: any;
 
+export interface WailsRuntimeBridge {
+  callByName(methodName: string, ...args: any[]): Promise<any>;
+  onEvent(event: string, callback: (ev: { name?: string; data?: any }) => void): () => void;
+}
+
+const defaultBridge: WailsRuntimeBridge = {
+  callByName: (methodName: string, ...args: any[]) => Call.ByName(methodName, ...args),
+  onEvent: (event: string, callback: (ev: { name?: string; data?: any }) => void) =>
+    Events.On(event, callback as any)
+};
+
 /**
- * WailsTransport speaks to the Go application over Wails IPC, which is what
- * the desktop build provides.
+ * WailsTransport speaks to the Go application over Wails v3 IPC (`@wailsio/runtime`),
+ * which is what the desktop build provides.
  *
- * Each binding is probed before it is called. A binding that is absent means
- * the desktop binary is older than this frontend, and returning an empty
- * result is the honest response: the UI can then say the capability is
- * unavailable rather than crashing on an undefined function.
+ * Methods are invoked by qualified service name (`main.App.<Method>`). A missing
+ * binding (ReferenceError from an older desktop binary) degrades to a fallback on
+ * read paths and throws on mutating/required paths so the UI never silently claims
+ * an action succeeded.
  */
 export class WailsTransport implements TrawlTransport {
   readonly kind = 'wails' as const;
 
-  /** Reports whether the Wails runtime is present in this document. */
-  static available(): boolean {
-    return typeof window !== 'undefined' && !!window.go?.main?.App;
-  }
+  constructor(private readonly bridge: WailsRuntimeBridge = defaultBridge) {}
 
-  private get app(): any {
-    return window.go?.main?.App ?? {};
+  /**
+   * Reports whether the Wails v3 desktop webview runtime is present in this
+   * document. Checks both Wails's environment metadata and the native webview
+   * postMessage bridges (WKWebView / WebKitGTK / WebView2) registered by Wails
+   * v3 before page scripts run.
+   */
+  static available(): boolean {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+    return Boolean(
+      window._wails?.environment ||
+      window.webkit?.messageHandlers?.external?.postMessage ||
+      window.chrome?.webview?.postMessage ||
+      window.location?.protocol === 'wails:'
+    );
   }
 
   private async call<T>(method: string, fallback: T, ...args: any[]): Promise<T> {
-    const fn = this.app[method];
-    if (typeof fn !== 'function') {
-      console.warn(`Trawl: the desktop binding ${method} is unavailable in this build.`);
-      return fallback;
+    try {
+      const result = await this.bridge.callByName(`main.App.${method}`, ...args);
+      return (result ?? fallback) as T;
+    } catch (error) {
+      if (error instanceof ReferenceError) {
+        console.warn(`Trawl: the desktop binding ${method} is unavailable in this build.`);
+        return fallback;
+      }
+      throw error;
     }
-    return (await fn(...args)) ?? fallback;
   }
 
   /**
@@ -43,17 +70,52 @@ export class WailsTransport implements TrawlTransport {
    * their data was erased when every record remained.
    */
   private async callOrThrow<T>(method: string, ...args: any[]): Promise<T> {
-    const fn = this.app[method];
-    if (typeof fn !== 'function') {
-      throw new Error(
-        `Trawl: the desktop binding ${method} is unavailable in this build.`
-      );
+    try {
+      return (await this.bridge.callByName(`main.App.${method}`, ...args)) as T;
+    } catch (error) {
+      if (error instanceof ReferenceError) {
+        throw new Error(
+          `Trawl: the desktop binding ${method} is unavailable in this build.`
+        );
+      }
+      throw error;
     }
-    return await fn(...args);
   }
 
   getVersion(): Promise<BuildInfo | null> {
     return this.call<BuildInfo | null>('GetVersion', null);
+  }
+
+  getProfiles(): Promise<ScanProfileUI[]> {
+    return this.call<ScanProfileUI[]>('GetProfiles', []);
+  }
+
+  getProfile(id: string): Promise<ScanProfileUI | null> {
+    return this.call<ScanProfileUI | null>('GetProfile', null, id);
+  }
+
+  createProfile(req: CreateProfileRequestUI): Promise<ScanProfileUI> {
+    return this.callOrThrow<ScanProfileUI>('CreateProfile', req);
+  }
+
+  updateProfile(id: string, req: UpdateProfileRequestUI): Promise<ScanProfileUI> {
+    return this.callOrThrow<ScanProfileUI>('UpdateProfile', id, req);
+  }
+
+  duplicateProfile(id: string, newName = ''): Promise<ScanProfileUI> {
+    return this.callOrThrow<ScanProfileUI>('DuplicateProfile', id, newName);
+  }
+
+  async deleteProfile(id: string): Promise<void> {
+    await this.callOrThrow('DeleteProfile', id);
+  }
+
+  getActiveProfileId(): Promise<string> {
+    return this.call<string>('GetActiveProfileID', 'default');
+  }
+
+  async setActiveProfileId(id: string): Promise<void> {
+    await this.callOrThrow('SetActiveProfileID', id);
   }
 
   getAssets(status = ''): Promise<any[]> {
@@ -237,10 +299,8 @@ export class WailsTransport implements TrawlTransport {
   }
 
   on(event: string, handler: (payload: any) => void): () => void {
-    if (!window.runtime?.EventsOn) {
-      return () => undefined;
-    }
-    window.runtime.EventsOn(event, handler);
-    return () => window.runtime.EventsOff?.(event);
+    return this.bridge.onEvent(event, (ev) => {
+      handler(ev && typeof ev === 'object' && 'data' in ev ? ev.data : ev ?? null);
+    });
   }
 }

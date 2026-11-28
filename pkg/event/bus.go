@@ -33,11 +33,16 @@ const (
 	// emptied its own state would be asserting the erasure happened, and the
 	// two differ precisely when it did not.
 	EventDataErased EventType = "data:erased"
+
+	// EventProfileUpdated is emitted when scan profiles are created, updated,
+	// duplicated, deleted, or when the active profile changes.
+	EventProfileUpdated EventType = "profile:updated"
 )
 
 // Event represents a mutation or state change event.
 type Event struct {
 	Type      EventType   `json:"type"`
+	ProfileID string      `json:"profileId,omitempty"`
 	Payload   interface{} `json:"payload"`
 	Timestamp time.Time   `json:"timestamp"`
 }

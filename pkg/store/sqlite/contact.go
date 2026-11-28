@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/adedayo/trawl/pkg/store"
 )
@@ -36,10 +37,18 @@ func (s *SQLiteStore) GetExposureHistory(ctx context.Context, assetID string) ([
 	query := `SELECT asset_id, service, first_observed, last_observed, still_exposed, left_censored,
 		observed_duration_seconds, inferred_duration_seconds, blind_duration_seconds,
 		expected_blind_seconds, worst_blind_seconds FROM asset_exposure_history`
+	var where []string
 	args := []any{}
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if assetID != "" {
-		query += ` WHERE asset_id = ?`
+		where = append(where, `asset_id = ?`)
 		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	query += ` ORDER BY asset_id, service`
 	rows, err := s.db.QueryContext(ctx, query, args...)

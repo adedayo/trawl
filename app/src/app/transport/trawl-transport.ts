@@ -1,6 +1,79 @@
 import { AssetContactPanelUI, AssetSoftwareUI, CandidateRefreshSummaryUI, ChangeSet, DomainAssessment, EmailPostureUI, FeedStatusUI, FindingDetail, FindingFilter, FindingSummary, HistoryPoint, InstanceAggregationUI, ScanRunView, SoftwareCoverageUI } from '../models/types';
 
 /**
+ * ScanConfigUI mirrors store.ScanConfig: per-profile capability toggles,
+ * Vantage assessment options, service reachability profile, and discovery
+ * defaults.
+ */
+export interface ScanConfigUI {
+  enableSubdomainDiscovery: boolean;
+  enableDomainAssessment: boolean;
+  enableEmailPosture: boolean;
+  enableServiceProbe: boolean;
+  enableSecretScan: boolean;
+  assessmentProfile: string;
+  discoverExternal: boolean;
+  discoverActive: boolean;
+  discoverBudget: number;
+  probeAddresses: boolean;
+  serviceProbeProfile: 'most-common' | 'extended';
+  discoveryDepth: number;
+  discoveryBudget: number;
+  discoveryMaxSans: number;
+}
+
+export const DEFAULT_SCAN_CONFIG: ScanConfigUI = {
+  enableSubdomainDiscovery: true,
+  enableDomainAssessment: true,
+  enableEmailPosture: true,
+  enableServiceProbe: true,
+  enableSecretScan: true,
+  assessmentProfile: '',
+  discoverExternal: true,
+  discoverActive: false,
+  discoverBudget: 0,
+  probeAddresses: false,
+  serviceProbeProfile: 'most-common',
+  discoveryDepth: 1,
+  discoveryBudget: 50,
+  discoveryMaxSans: 25
+};
+
+/**
+ * ScanProfileUI mirrors core.ProfileView: one isolated attack-surface estate
+ * together with its independent scope authorisation, scan configuration, and
+ * lightweight summary counts.
+ */
+export interface ScanProfileUI {
+  id: string;
+  name: string;
+  description: string;
+  scope: Scope;
+  scanConfig: ScanConfigUI;
+  assetCount: number;
+  openFindingCount: number;
+  lastScanAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProfileRequestUI {
+  name: string;
+  description?: string;
+  scanConfig?: ScanConfigUI;
+  seedDomainsList?: string[];
+  seedCidrsList?: string[];
+  seedReposList?: string[];
+  consentedEndpoints?: string[];
+}
+
+export interface UpdateProfileRequestUI {
+  name?: string;
+  description?: string;
+  scanConfig?: ScanConfigUI;
+}
+
+/**
  * The scope is the operator's declared authorisation. It is the same record in
  * both deployments, held in the same settings key, so a portfolio authorised
  * in the desktop app is still authorised when the container is pointed at the
@@ -133,6 +206,18 @@ export interface TrawlTransport {
    * the useful answer.
    */
   getVersion(): Promise<BuildInfo | null>;
+
+  // Scan profiles (Change 027)
+  getProfiles(): Promise<ScanProfileUI[]>;
+  getProfile(id: string): Promise<ScanProfileUI | null>;
+  createProfile(req: CreateProfileRequestUI): Promise<ScanProfileUI>;
+  updateProfile(id: string, req: UpdateProfileRequestUI): Promise<ScanProfileUI>;
+  duplicateProfile(id: string, newName?: string): Promise<ScanProfileUI>;
+  deleteProfile(id: string): Promise<void>;
+  getActiveProfileId(): Promise<string>;
+  setActiveProfileId(id: string): Promise<void>;
+  /** Sets the client-side profile header for per-tab isolation on HTTP. */
+  setClientProfileId?(id: string): void;
 
   getAssets(status?: string): Promise<any[]>;
 

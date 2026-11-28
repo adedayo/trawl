@@ -118,15 +118,25 @@ func (s *SQLiteStore) GetAssetSoftware(ctx context.Context, assetID string) ([]s
 		       mapping_state, mapping_version, version, version_state,
 		       source, raw_string, status, first_seen, last_seen, superseded_at
 		FROM asset_software`
-	var rows *sql.Rows
-	var err error
+	var where []string
+	var args []any
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if assetID != "" {
-		query += ` WHERE asset_id = ? ORDER BY CASE status WHEN 'current' THEN 0 ELSE 1 END, last_seen DESC, observed_name ASC`
-		rows, err = s.reader().QueryContext(ctx, query, assetID)
+		where = append(where, `asset_id = ?`)
+		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	if assetID != "" {
+		query += ` ORDER BY CASE status WHEN 'current' THEN 0 ELSE 1 END, last_seen DESC, observed_name ASC`
 	} else {
 		query += ` ORDER BY asset_id ASC, CASE status WHEN 'current' THEN 0 ELSE 1 END, last_seen DESC, observed_name ASC`
-		rows, err = s.reader().QueryContext(ctx, query)
 	}
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query asset software: %w", err)
 	}
@@ -481,15 +491,21 @@ func (s *SQLiteStore) GetCandidateFindings(ctx context.Context, assetID string) 
 		       epss, kev_listed, status, not_reassessed, not_reassessed_reason,
 		       lookup_snapshot_id, lookup_at, first_seen, last_seen, resolved_at
 		FROM candidate_findings`
-	var rows *sql.Rows
-	var err error
-	if assetID != "" {
-		query += ` WHERE asset_id = ? ORDER BY last_seen DESC, cve ASC`
-		rows, err = s.reader().QueryContext(ctx, query, assetID)
-	} else {
-		query += ` ORDER BY last_seen DESC, cve ASC`
-		rows, err = s.reader().QueryContext(ctx, query)
+	var where []string
+	var args []any
+	if !store.AllProfiles(ctx) {
+		where = append(where, `asset_id IN (SELECT id FROM assets WHERE profile_id = ?)`)
+		args = append(args, store.ProfileFrom(ctx))
 	}
+	if assetID != "" {
+		where = append(where, `asset_id = ?`)
+		args = append(args, assetID)
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
+	}
+	query += ` ORDER BY last_seen DESC, cve ASC`
+	rows, err := s.reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query candidate findings: %w", err)
 	}

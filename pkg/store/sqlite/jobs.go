@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
-	"github.com/adedayo/trawl/pkg/store"
 	"github.com/google/uuid"
+
+	"github.com/adedayo/trawl/pkg/store"
 )
 
 // EnqueueJob records a new pending job for a worker to claim.
@@ -25,8 +27,10 @@ func (s *SQLiteStore) EnqueueJob(ctx context.Context, jobType string, targets []
 		return nil, fmt.Errorf("failed to encode job targets: %w", err)
 	}
 
+	profileID := store.ProfileFrom(ctx)
 	job := &store.Job{
 		ID:        uuid.NewString(),
+		ProfileID: profileID,
 		Type:      jobType,
 		Status:    store.JobStatusPending,
 		Targets:   targets,
@@ -34,8 +38,8 @@ func (s *SQLiteStore) EnqueueJob(ctx context.Context, jobType string, targets []
 	}
 
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO jobs (id, type, status, targets, created_at) VALUES (?, ?, ?, ?, ?)`,
-		job.ID, job.Type, string(job.Status), string(encoded), job.CreatedAt,
+		`INSERT INTO jobs (id, profile_id, type, status, targets, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		job.ID, job.ProfileID, job.Type, string(job.Status), string(encoded), job.CreatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to enqueue job: %w", err)
@@ -55,18 +59,34 @@ func (s *SQLiteStore) PopJob(ctx context.Context, jobType string) (*store.Job, e
 	}
 
 	now := time.Now().UTC()
-	row := s.db.QueryRowContext(ctx, `
-		UPDATE jobs
-		SET status = ?, started_at = ?
-		WHERE id = (
-			SELECT id FROM jobs
-			WHERE type = ? AND status = ?
-			ORDER BY created_at
-			LIMIT 1
+	var row *sql.Row
+	if store.AllProfiles(ctx) {
+		row = s.db.QueryRowContext(ctx, `
+			UPDATE jobs
+			SET status = ?, started_at = ?
+			WHERE id = (
+				SELECT id FROM jobs
+				WHERE type = ? AND status = ?
+				ORDER BY created_at
+				LIMIT 1
+			)
+			RETURNING id, profile_id, type, status, targets, created_at, started_at`,
+			string(store.JobStatusRunning), now, jobType, string(store.JobStatusPending),
 		)
-		RETURNING id, type, status, targets, created_at, started_at`,
-		string(store.JobStatusRunning), now, jobType, string(store.JobStatusPending),
-	)
+	} else {
+		row = s.db.QueryRowContext(ctx, `
+			UPDATE jobs
+			SET status = ?, started_at = ?
+			WHERE id = (
+				SELECT id FROM jobs
+				WHERE profile_id = ? AND type = ? AND status = ?
+				ORDER BY created_at
+				LIMIT 1
+			)
+			RETURNING id, profile_id, type, status, targets, created_at, started_at`,
+			string(store.JobStatusRunning), now, store.ProfileFrom(ctx), jobType, string(store.JobStatusPending),
+		)
+	}
 
 	job, err := scanJob(row)
 	if err == sql.ErrNoRows {
@@ -105,11 +125,19 @@ func (s *SQLiteStore) CompleteJob(ctx context.Context, jobID string, status stor
 
 // GetJobs returns jobs filtered by status. An empty status returns all jobs.
 func (s *SQLiteStore) GetJobs(ctx context.Context, status store.JobStatus) ([]store.Job, error) {
-	query := `SELECT id, type, status, targets, created_at, started_at FROM jobs`
+	query := `SELECT id, profile_id, type, status, targets, created_at, started_at FROM jobs`
+	var where []string
 	args := []any{}
+	if !store.AllProfiles(ctx) {
+		where = append(where, `profile_id = ?`)
+		args = append(args, store.ProfileFrom(ctx))
+	}
 	if status != "" {
-		query += ` WHERE status = ?`
+		where = append(where, `status = ?`)
 		args = append(args, string(status))
+	}
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	query += ` ORDER BY created_at DESC`
 
@@ -143,7 +171,7 @@ func scanJob(rs rowScanner) (*store.Job, error) {
 		startedAt sql.NullTime
 	)
 
-	if err := rs.Scan(&job.ID, &job.Type, &status, &targets, &job.CreatedAt, &startedAt); err != nil {
+	if err := rs.Scan(&job.ID, &job.ProfileID, &job.Type, &status, &targets, &job.CreatedAt, &startedAt); err != nil {
 		return nil, err
 	}
 
