@@ -19,11 +19,11 @@
         <string>com.adedayo.trawl</string>
 
         <key>CFBundleVersion</key>
-        <string>0.4.3</string>
+        <string>0.4.4</string>
         <key>CFBundleGetInfoString</key>
         <string>Continuous external attack surface monitoring and continuous external control validation.</string>
         <key>CFBundleShortVersionString</key>
-        <string>0.4.3</string>
+        <string>0.4.4</string>
         <key>CFBundleIconFile</key>
         <string>icons</string>
         <key>CFBundleDevelopmentRegion</key>
