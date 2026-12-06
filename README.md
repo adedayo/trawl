@@ -70,6 +70,17 @@ and it is usually misconfigured.
 your public repositories. A key deleted in yesterday's commit is still in the
 history, and still works.
 
+**Post-Quantum Cryptography (PQC) readiness & CBOM correlation.** Track
+external TLS/STARTTLS and SSH hybrid ML-KEM key exchange (via embedded Vantage),
+scan public repositories for non-PQC cryptography (via embedded CheckMate), and
+import CycloneDX 1.6 CBOMs from private repositories over
+`POST /api/v1/crypto/cbom/import`. Correlate wire observations with observed
+software versions (OpenSSL, nginx, OpenSSH) and codebase configs under
+content-addressed policy packs (`nist-ir-8547`, `cnsa-2.0`, `ncsc-uk`), with
+four-state coverage and regression alerts if a host downgrades off hybrid PQC.
+AI agents and automation can discover the full contract at
+`GET /api/v1/capabilities`.
+
 **Alerts when things get worse, not just when things are new.** This is the
 part most tools miss. Trawl compares every check against the last one, so a TLS
 downgrade, a weakened DMARC policy, a newly-opened port or a re-exposed secret

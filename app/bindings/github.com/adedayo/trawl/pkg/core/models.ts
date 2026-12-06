@@ -3,10 +3,26 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as cryptoaudit$0 from "../cryptoaudit/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as service$0 from "../service/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as store$0 from "../store/models.js";
+
+/**
+ * AgentCapabilities describes Trawl's machine-readable capabilities for AI
+ * coding agents and automation harnesses across both HTTP and Wails transports.
+ */
+export interface AgentCapabilities {
+    "schemaVersion": string;
+    "tool": string;
+    "cryptoPolicyPacks": cryptoaudit$0.PolicyPack[] | null;
+    "cbomFormat": string;
+    "endpoints": { [_ in string]?: string } | null;
+    "guardrails": string[] | null;
+}
 
 /**
  * CreateProfileRequest defines the operator input when creating a new scan

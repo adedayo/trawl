@@ -5,8 +5,10 @@ import (
 	"log"
 	"sync"
 
+	cmcrypto "github.com/adedayo/checkmate/pkg/plugin/crypto-inventory"
 	"github.com/adedayo/trawl/pkg/contact"
 	"github.com/adedayo/trawl/pkg/core"
+	"github.com/adedayo/trawl/pkg/cryptoaudit"
 	"github.com/adedayo/trawl/pkg/event"
 	"github.com/adedayo/trawl/pkg/service"
 	"github.com/adedayo/trawl/pkg/store"
@@ -298,6 +300,34 @@ func (a *App) GetAssetContactPanel(assetID string, excludedFactors []string) (se
 
 func (a *App) GetWeaknessContactAggregations() ([]contact.InstanceAggregation, error) {
 	return a.core.WeaknessContactAggregations(a.profileCtx())
+}
+
+func (a *App) GetCapabilities() core.AgentCapabilities {
+	return a.core.Capabilities()
+}
+
+func (a *App) GetCryptoAuditReport(policyID string) (*cryptoaudit.ReadinessReport, error) {
+	return a.core.CryptoAuditReport(a.profileCtx(), policyID)
+}
+
+func (a *App) GetCryptoObservations(assetID string) ([]store.CryptoObservation, error) {
+	return a.core.CryptoObservations(a.profileCtx(), assetID)
+}
+
+func (a *App) GetCryptoPolicyPacks() []cryptoaudit.PolicyPack {
+	return a.core.CryptoPolicyPacks()
+}
+
+func (a *App) SetCryptoPolicyPack(policyID string) (cryptoaudit.PolicyPack, error) {
+	return a.core.SetCryptoPolicyPack(a.profileCtx(), policyID)
+}
+
+func (a *App) ImportCryptoCBOM(sourceName, repoURL, cbomJSON string) (*store.CBOMImport, error) {
+	return a.core.ImportCryptoCBOM(a.profileCtx(), sourceName, repoURL, []byte(cbomJSON))
+}
+
+func (a *App) ScanPublicRepoCrypto(repoURL, policyID string) (*cmcrypto.ScanResult, error) {
+	return a.core.ScanPublicRepoCrypto(a.profileCtx(), repoURL, policyID)
 }
 
 func (a *App) GetSetting(key string) (string, error) {

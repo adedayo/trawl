@@ -861,6 +861,106 @@
       "dedupGroup": "wild:dns-hygiene",
       "control": "wildcard",
       "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-001",
+      "condition": "TLS service does not negotiate post-quantum hybrid key exchange",
+      "weaknessClass": "pqc-transport-kex",
+      "scenario": "harvest-now-decrypt-later",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:tls-kex",
+      "control": "pqc-tls-kex",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-002",
+      "condition": "TLS endpoint is restricted to TLS 1.2, blocking post-quantum key exchange",
+      "weaknessClass": "pqc-crypto-agility",
+      "scenario": "harvest-now-decrypt-later",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:tls-version",
+      "control": "tls-1-3",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-003",
+      "condition": "TLS service uses classically weak or broken protocol or cipher suite",
+      "weaknessClass": "weak-transport-crypto",
+      "scenario": "traffic-interception",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:tls-classical",
+      "control": "modern-tls",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-004",
+      "condition": "TLS cipher suite does not meet strict post-quantum symmetric key width",
+      "weaknessClass": "pqc-symmetric-margin",
+      "scenario": "harvest-now-decrypt-later",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:tls-cipher",
+      "control": "aes-256",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-005",
+      "condition": "TLS certificate chain relies on classical quantum-vulnerable public keys or signatures",
+      "weaknessClass": "pqc-signature-migration",
+      "scenario": "future-signature-forgery",
+      "stage": "delivery",
+      "dedupGroup": "crypto:tls-cert-pqc",
+      "control": "pqc-certificates",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-006",
+      "condition": "TLS certificate uses classically weak key size or broken signature hash",
+      "weaknessClass": "weak-certificate-crypto",
+      "scenario": "traffic-interception",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:tls-cert-classical",
+      "control": "certificate-hygiene",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-007",
+      "condition": "Long-lived TLS certificate weakens cryptographic agility",
+      "weaknessClass": "pqc-crypto-agility",
+      "scenario": "future-signature-forgery",
+      "stage": "delivery",
+      "dedupGroup": "crypto:cert-agility",
+      "control": "short-lived-certificates",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-008",
+      "condition": "SSH service does not offer post-quantum hybrid key exchange",
+      "weaknessClass": "pqc-transport-kex",
+      "scenario": "harvest-now-decrypt-later",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:ssh-kex",
+      "control": "pqc-ssh-kex",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-009",
+      "condition": "SSH service advertises classically weak or broken key exchange or host key algorithms",
+      "weaknessClass": "weak-transport-crypto",
+      "scenario": "traffic-interception",
+      "stage": "exploitation",
+      "dedupGroup": "crypto:ssh-classical",
+      "control": "modern-ssh",
+      "direction": "aggravating"
+    },
+    {
+      "signalId": "SURF-CRYPTO-010",
+      "condition": "DNSSEC or DKIM signing relies on quantum-vulnerable classical cryptography",
+      "weaknessClass": "pqc-signature-migration",
+      "scenario": "future-signature-forgery",
+      "stage": "delivery",
+      "dedupGroup": "crypto:dns-dkim-pqc",
+      "control": "pqc-dns-email",
+      "direction": "aggravating"
     }
   ]
 }

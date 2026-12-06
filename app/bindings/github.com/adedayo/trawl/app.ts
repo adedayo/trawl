@@ -17,10 +17,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as cryptoinventory$0 from "../checkmate/pkg/plugin/crypto-inventory/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as contact$0 from "./pkg/contact/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as core$0 from "./pkg/core/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as cryptoaudit$0 from "./pkg/cryptoaudit/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as service$0 from "./pkg/service/models.js";
@@ -125,6 +131,22 @@ export function GetCalibrationExperiments(): $CancellablePromise<store$0.Calibra
 
 export function GetCalibrationReport(experimentID: string, confidence: number): $CancellablePromise<contact$0.CalibrationReportRow[] | null> {
     return $Call.ByID(622666279, experimentID, confidence);
+}
+
+export function GetCapabilities(): $CancellablePromise<core$0.AgentCapabilities> {
+    return $Call.ByID(1046771829);
+}
+
+export function GetCryptoAuditReport(policyID: string): $CancellablePromise<cryptoaudit$0.ReadinessReport | null> {
+    return $Call.ByID(4162646951, policyID);
+}
+
+export function GetCryptoObservations(assetID: string): $CancellablePromise<store$0.CryptoObservation[] | null> {
+    return $Call.ByID(4278318513, assetID);
+}
+
+export function GetCryptoPolicyPacks(): $CancellablePromise<cryptoaudit$0.PolicyPack[] | null> {
+    return $Call.ByID(2863273782);
 }
 
 export function GetDismissedDomains(): $CancellablePromise<string[] | null> {
@@ -233,6 +255,10 @@ export function GetWeaknessContactAggregations(): $CancellablePromise<contact$0.
     return $Call.ByID(3484365667);
 }
 
+export function ImportCryptoCBOM(sourceName: string, repoURL: string, cbomJSON: string): $CancellablePromise<store$0.CBOMImport | null> {
+    return $Call.ByID(2992799192, sourceName, repoURL, cbomJSON);
+}
+
 /**
  * ProbeDiscoveredServices runs a bounded Vantage service discovery pass over
  * tracked, authorised assets.
@@ -276,8 +302,16 @@ export function ScanEmailPosture(domain: string): $CancellablePromise<store$0.Em
     return $Call.ByID(3207999776, domain);
 }
 
+export function ScanPublicRepoCrypto(repoURL: string, policyID: string): $CancellablePromise<cryptoinventory$0.ScanResult | null> {
+    return $Call.ByID(4244884900, repoURL, policyID);
+}
+
 export function SetActiveProfileID(id: string): $CancellablePromise<void> {
     return $Call.ByID(3136468547, id);
+}
+
+export function SetCryptoPolicyPack(policyID: string): $CancellablePromise<cryptoaudit$0.PolicyPack> {
+    return $Call.ByID(925990317, policyID);
 }
 
 /**

@@ -173,6 +173,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	// that cannot state which binary it is running cannot be reasoned about
 	// when its results disagree with another instance's.
 	mux.HandleFunc("GET /api/v1/version", s.handleGetVersion)
+	mux.HandleFunc("GET /api/v1/capabilities", s.handleGetCapabilities)
 	mux.HandleFunc("GET /api/v1/update", s.handleCheckForUpdate)
 
 	// Scan profiles (Change 027). Literal /active routes are more specific than
@@ -218,6 +219,12 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/candidates/refresh", s.authed(s.scoped(s.handleRefreshCandidates)))
 	mux.HandleFunc("GET /api/v1/contact/assets/{id}", s.scoped(s.handleGetAssetContactPanel))
 	mux.HandleFunc("GET /api/v1/contact/weaknesses", s.scoped(s.handleGetWeaknessContactAggregations))
+	mux.HandleFunc("GET /api/v1/crypto/report", s.scoped(s.handleGetCryptoAuditReport))
+	mux.HandleFunc("GET /api/v1/crypto/observations", s.scoped(s.handleGetCryptoObservations))
+	mux.HandleFunc("GET /api/v1/crypto/policies", s.handleGetCryptoPolicyPacks)
+	mux.HandleFunc("PUT /api/v1/crypto/policy", s.authed(s.scoped(s.handleSetCryptoPolicyPack)))
+	mux.HandleFunc("POST /api/v1/crypto/cbom/import", s.authed(s.scoped(s.handleImportCryptoCBOM)))
+	mux.HandleFunc("POST /api/v1/crypto/repos/scan", s.authed(s.scoped(s.handleScanPublicRepoCrypto)))
 	mux.HandleFunc("GET /api/v1/jobs", s.scoped(s.handleGetJobs))
 
 	// Measured-state assessment.

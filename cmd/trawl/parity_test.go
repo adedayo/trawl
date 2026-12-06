@@ -25,6 +25,7 @@ import (
 // empty string is a decision someone has to write down, not a default.
 var wailsMethodRoutes = map[string]string{
 	"GetVersion":                     "GET /api/v1/version",
+	"GetCapabilities":                "GET /api/v1/capabilities",
 	"CheckForUpdate":                 "GET /api/v1/update",
 	"GetProfiles":                    "GET /api/v1/profiles",
 	"GetProfile":                     "GET /api/v1/profiles/{id}",
@@ -46,6 +47,12 @@ var wailsMethodRoutes = map[string]string{
 	"RefreshCandidates":              "POST /api/v1/candidates/refresh",
 	"GetAssetContactPanel":           "GET /api/v1/contact/assets/{id}",
 	"GetWeaknessContactAggregations": "GET /api/v1/contact/weaknesses",
+	"GetCryptoAuditReport":           "GET /api/v1/crypto/report",
+	"GetCryptoObservations":          "GET /api/v1/crypto/observations",
+	"GetCryptoPolicyPacks":           "GET /api/v1/crypto/policies",
+	"SetCryptoPolicyPack":            "PUT /api/v1/crypto/policy",
+	"ImportCryptoCBOM":               "POST /api/v1/crypto/cbom/import",
+	"ScanPublicRepoCrypto":           "POST /api/v1/crypto/repos/scan",
 	"RemoveAsset":                    "DELETE /api/v1/assets/{id}",
 	"GetFindings":                    "GET /api/v1/findings",
 	"GetFindingIndex":                "GET /api/v1/findings/index",

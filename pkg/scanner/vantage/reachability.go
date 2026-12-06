@@ -115,6 +115,20 @@ func ServiceAdvisories(ctx context.Context, save func(*store.Finding) error, obs
 				return err
 			}
 		}
+		if boolFalse(evidence["tls_pqc_supported"]) {
+			if err := saveAdvisory(save, observation, "no-pqc-tls-kex", store.SeverityHigh,
+				"TLS service does not negotiate post-quantum hybrid key exchange",
+				"Enable TLS 1.3 hybrid ML-KEM key exchange (X25519MLKEM768 or SecP384r1MLKEM1024) to mitigate Harvest Now, Decrypt Later exposure", now); err != nil {
+				return err
+			}
+		}
+		if boolFalse(evidence["ssh_pqc_supported"]) {
+			if err := saveAdvisory(save, observation, "no-pqc-ssh-kex", store.SeverityHigh,
+				"SSH service does not offer post-quantum hybrid key exchange",
+				"Upgrade OpenSSH to 9.9+ and enable mlkem768x25519-sha256 or sntrup761x25519-sha512@openssh.com in sshd_config", now); err != nil {
+				return err
+			}
+		}
 		if strings.EqualFold(observation.Protocol, "http") && observation.Port == 80 &&
 			observationEvidenceStatus(evidence) >= 200 && observationEvidenceStatus(evidence) < 400 &&
 			strings.TrimSpace(stringValue(evidence["location"])) == "" {
@@ -182,6 +196,12 @@ func ActiveServiceFindingIDs(observations []store.ServiceObservation, now time.T
 				active[findingID(observation, "weak-tls-version")] = true
 			}
 		}
+		if boolFalse(evidence["tls_pqc_supported"]) {
+			active[findingID(observation, "no-pqc-tls-kex")] = true
+		}
+		if boolFalse(evidence["ssh_pqc_supported"]) {
+			active[findingID(observation, "no-pqc-ssh-kex")] = true
+		}
 		if strings.EqualFold(observation.Protocol, "http") && observation.Port == 80 &&
 			observationEvidenceStatus(evidence) >= 200 && observationEvidenceStatus(evidence) < 400 &&
 			strings.TrimSpace(stringValue(evidence["location"])) == "" {
@@ -228,6 +248,11 @@ func findingID(observation store.ServiceObservation, code string) string {
 func stringValue(value any) string {
 	text, _ := value.(string)
 	return text
+}
+
+func boolFalse(value any) bool {
+	b, ok := value.(bool)
+	return ok && !b
 }
 
 func serviceSeverity(service string, port uint16) store.FindingSeverity {

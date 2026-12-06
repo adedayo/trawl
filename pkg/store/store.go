@@ -281,6 +281,7 @@ type Store interface {
 	CalibrationStore
 	HistoryStore
 	SoftwareStore
+	CryptoStore
 
 	// Assets
 	GetAssets(ctx context.Context, status AssetStatus) ([]Asset, error)

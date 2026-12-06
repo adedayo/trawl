@@ -139,6 +139,82 @@
         "Add record removal to the checklist for retiring a service."
       ],
       "howRescanConfirms": "The next scan reads the record and checks the target again. The finding closes when the record is removed or when it points at a resource that is confirmed to exist and be yours. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "weakness-class",
+      "key": "pqc-transport-kex",
+      "whyItMatters": "Classical key exchange on externally reachable services can be captured now and decrypted later once quantum computers mature. Upgrading key exchange to post-quantum hybrid algorithms is the highest-priority step in post-quantum migration.",
+      "howItCouldBeAbused": "An attacker wants to passively record encrypted connections today and decrypt them once quantum computers mature. The consequence for the organization is delayed disclosure of sensitive data that must remain confidential for years.",
+      "whatGoodLooksLike": "Good looks like TLS 1.3 and Secure Shell endpoints negotiating post-quantum hybrid key exchange by default with regression monitoring in place.",
+      "whatToDo": [
+        "Prioritize external endpoints carrying long-lived confidential data.",
+        "Upgrade TLS terminators and SSH servers to versions supporting ML-KEM hybrid key exchange.",
+        "Remove hardcoded classical-only curve and key-exchange lists from configurations."
+      ],
+      "howRescanConfirms": "The next scan inspects the negotiated key-exchange group or SSH KEXINIT advertisement. The finding closes when hybrid post-quantum key exchange is offered and negotiated. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "weakness-class",
+      "key": "pqc-crypto-agility",
+      "whyItMatters": "Cryptographic agility is the ability to rotate protocols, keys, and algorithms without breaking services. Endpoints pinned to TLS 1.2 or long-lived static certificates cannot adopt post-quantum cryptography quickly when standards advance.",
+      "howItCouldBeAbused": "An attacker benefits when services cannot rotate off aging protocols or static keys quickly. The consequence for the organization is prolonged exposure and disruptive emergency migrations when standards shift.",
+      "whatGoodLooksLike": "Good looks like TLS 1.3 enabled across edge services, automated short-lived certificate issuance, and no hardcoded algorithm pins.",
+      "whatToDo": [
+        "Enable TLS 1.3 on services currently capped at TLS 1.2.",
+        "Automate certificate renewal with lifetimes of 90 days or fewer.",
+        "Remove static certificate pins and hardcoded curve lists from code and configs."
+      ],
+      "howRescanConfirms": "The next scan checks protocol support and certificate validity windows again. The finding closes when TLS 1.3 is enabled and certificate lifetimes meet policy. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "weakness-class",
+      "key": "weak-transport-crypto",
+      "whyItMatters": "Obsolete TLS versions, static RSA key transport, and broken ciphers or SSH SHA-1 algorithms fail against present-day attacks. They require immediate remediation rather than waiting for long-term post-quantum timelines.",
+      "howItCouldBeAbused": "An attacker wants to downgrade or break weak transport cryptography on the network path today. The consequence for the organization is immediate exposure or tampering of active sessions and credentials.",
+      "whatGoodLooksLike": "Good looks like TLS 1.2 and TLS 1.3 with modern AEAD ciphers and SSH configured without SHA-1 or legacy Diffie-Hellman groups.",
+      "whatToDo": [
+        "Disable TLS 1.0, TLS 1.1, RC4, 3DES, and SHA-1 algorithms immediately.",
+        "Restrict SSH KexAlgorithms, HostKeyAlgorithms, and Ciphers to modern defaults.",
+        "Confirm legacy clients are updated before tightening configurations."
+      ],
+      "howRescanConfirms": "The next scan re-tests the endpoint handshake. The finding closes when obsolete protocols and broken algorithms are no longer accepted. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "weakness-class",
+      "key": "pqc-symmetric-margin",
+      "whyItMatters": "Strict post-quantum profiles such as CNSA 2.0 require 256-bit symmetric ciphers and 384-bit or wider hashes to maintain comfortable margins against quantum search algorithms.",
+      "howItCouldBeAbused": "An attacker with future quantum capabilities benefits from narrower symmetric key margins. The consequence for the organization is non-compliance with strict post-quantum assurance policies and reduced long-term confidentiality margin.",
+      "whatGoodLooksLike": "Good looks like AES-256-GCM and SHA-384 or SHA-512 negotiated on endpoints subject to strict post-quantum policy profiles.",
+      "whatToDo": [
+        "Prefer TLS_AES_256_GCM_SHA384 in TLS 1.3 cipher ordering.",
+        "Upgrade symmetric encryption keys from 128-bit to 256-bit where policy requires it."
+      ],
+      "howRescanConfirms": "The next scan checks the negotiated cipher suite under the active policy pack. The finding closes when a compliant 256-bit suite is negotiated. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "weakness-class",
+      "key": "pqc-signature-migration",
+      "whyItMatters": "Classical RSA, ECDSA, and Ed25519 signatures on certificates, DNSSEC, and DKIM rely on mathematical problems vulnerable to future quantum computers. Tracking them in an inventory prepares the estate for orderly migration to ML-DSA or SLH-DSA.",
+      "howItCouldBeAbused": "An attacker with a future quantum computer wants to forge classical digital signatures. The consequence for the organization is spoofed services, forged email or DNS responses, and loss of trust in signed artifacts.",
+      "whatGoodLooksLike": "Good looks like every classical signing key tracked in a cryptographic inventory with automated rotation and a documented migration plan aligned to NIST and NCSC timelines.",
+      "whatToDo": [
+        "Maintain an up-to-date cryptographic inventory across certificates, DNSSEC, DKIM, and codebases.",
+        "Exercise automated key rollover so migration does not require manual outages.",
+        "Adopt post-quantum signature algorithms as CA, DNS, and client ecosystems roll them out."
+      ],
+      "howRescanConfirms": "The next scan inspects certificate, DNSSEC, and DKIM key algorithms again. The finding closes when post-quantum signature algorithms are deployed. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "weakness-class",
+      "key": "weak-certificate-crypto",
+      "whyItMatters": "Certificates with undersized RSA or elliptic-curve keys or broken SHA-1 or MD5 signatures can be attacked with current computing hardware.",
+      "howItCouldBeAbused": "An attacker wants to factor or forge weak certificate keys with current hardware. The consequence for the organization is impersonated services and intercepted customer traffic.",
+      "whatGoodLooksLike": "Good looks like certificates using at least RSA-2048 or ECDSA P-256 keys signed with SHA-256 or stronger hashes.",
+      "whatToDo": [
+        "Re-issue affected certificates immediately with modern key sizes and SHA-256 or SHA-384 signatures.",
+        "Revoke the weak certificates once replacements are active."
+      ],
+      "howRescanConfirms": "The next scan inspects the presented certificate chain again. The finding closes when key size and signature hash meet minimum requirements. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
     }
   ]
 }

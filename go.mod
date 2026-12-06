@@ -6,8 +6,8 @@ module github.com/adedayo/trawl
 go 1.26.11
 
 require (
-	github.com/adedayo/checkmate v1.5.3
-	github.com/adedayo/vantage v1.8.0
+	github.com/adedayo/checkmate v1.10.0
+	github.com/adedayo/vantage v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/miekg/dns v1.1.73
 	github.com/projectdiscovery/subfinder/v2 v2.17.0
@@ -81,6 +81,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.27 // indirect
 	github.com/microcosm-cc/bluemonday v1.0.27 // indirect
 	github.com/minio/selfupdate v0.6.1-0.20230907112617-f11e74f84ca7 // indirect
+	github.com/mitchellh/go-homedir v1.1.0 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/muesli/reflow v0.3.0 // indirect

@@ -192,6 +192,23 @@ export interface AttributionProvenance {
     "fetchedAt": string;
 }
 
+/**
+ * CBOMImport records provenance for a CycloneDX 1.6 CBOM bundle imported into
+ * a profile (for example from CheckMate scanning a private repository in CI).
+ */
+export interface CBOMImport {
+    "id": string;
+    "profileId"?: string;
+    "sourceName": string;
+    "repoUrl"?: string;
+    "toolName": string;
+    "specVersion": string;
+    "policyProfile": string;
+    "componentCount": number;
+    "digest": string;
+    "importedAt": string;
+}
+
 export interface CalibrationExperiment {
     "id": string;
     "label": string;
@@ -291,6 +308,50 @@ export interface CoverageSummary {
      */
     "assessedOnly": number;
 }
+
+/**
+ * CryptoObservation records one observed cryptographic primitive, protocol,
+ * certificate, or dependency across transport, DNS, or codebase layers.
+ */
+export interface CryptoObservation {
+    "id": string;
+    "profileId"?: string;
+    "assetId"?: string;
+    "target": string;
+    "sourceLayer": CryptoSourceLayer;
+    "protocol": string;
+    "role": string;
+    "algorithm": string;
+    "keyBits"?: number;
+    "curve"?: string;
+    "filePath"?: string;
+    "line"?: number;
+    "quantumStatus": string;
+    "threatCategory": string;
+    "policyProfile": string;
+    "agilitySignal"?: string;
+    "coverage": CoverageState;
+    "evidence"?: string;
+    "status": FindingStatus;
+    "firstSeen": string;
+    "lastSeen": string;
+}
+
+/**
+ * CryptoSourceLayer identifies which tool/vantage produced a cryptographic
+ * observation.
+ */
+export enum CryptoSourceLayer {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    CryptoSourceTransport = "transport",
+    CryptoSourceDNS = "dns",
+    CryptoSourceCodebasePublic = "codebase_public",
+    CryptoSourceCodebaseImported = "codebase_imported",
+};
 
 /**
  * EmailPosture is a domain's email-authentication posture.

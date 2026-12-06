@@ -145,7 +145,7 @@ func trimScheme(dsn string) string {
 // newer build and opened by an older one is accepted silently — every
 // individual query still succeeds, because the columns the old build knows
 // about are all still there — and the damage is discovered later, if at all.
-const schemaVersion = 12
+const schemaVersion = 13
 
 // ErrNewerSchema reports a database written by a build newer than this one.
 //
@@ -721,6 +721,51 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 
 	CREATE INDEX IF NOT EXISTS idx_candidate_enrichments_cve ON candidate_enrichments(cve);
 
+	-- Unified Post-Quantum Cryptography (PQC) observations across external
+	-- transport/DNS (Vantage), public repositories (CheckMate SDK), and
+	-- private codebase CycloneDX 1.6 CBOM imports (Change 029).
+	CREATE TABLE IF NOT EXISTS crypto_observations (
+		id TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
+		asset_id TEXT NOT NULL DEFAULT '',
+		target TEXT NOT NULL,
+		source_layer TEXT NOT NULL,
+		protocol TEXT NOT NULL DEFAULT '',
+		role TEXT NOT NULL DEFAULT '',
+		algorithm TEXT NOT NULL,
+		key_bits INTEGER NOT NULL DEFAULT 0,
+		curve TEXT NOT NULL DEFAULT '',
+		file_path TEXT NOT NULL DEFAULT '',
+		line INTEGER NOT NULL DEFAULT 0,
+		quantum_status TEXT NOT NULL,
+		threat_category TEXT NOT NULL,
+		policy_profile TEXT NOT NULL DEFAULT 'nist-ir-8547',
+		agility_signal TEXT NOT NULL DEFAULT '',
+		coverage TEXT NOT NULL DEFAULT 'ok',
+		evidence TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT 'open',
+		first_seen DATETIME NOT NULL,
+		last_seen DATETIME NOT NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_crypto_observations_profile ON crypto_observations(profile_id, source_layer);
+	CREATE INDEX IF NOT EXISTS idx_crypto_observations_asset ON crypto_observations(asset_id);
+
+	CREATE TABLE IF NOT EXISTS cbom_imports (
+		id TEXT PRIMARY KEY,
+		profile_id TEXT NOT NULL DEFAULT 'default',
+		source_name TEXT NOT NULL,
+		repo_url TEXT NOT NULL DEFAULT '',
+		tool_name TEXT NOT NULL DEFAULT '',
+		spec_version TEXT NOT NULL DEFAULT '1.6',
+		policy_profile TEXT NOT NULL DEFAULT 'nist-ir-8547',
+		component_count INTEGER NOT NULL DEFAULT 0,
+		digest TEXT NOT NULL,
+		imported_at DATETIME NOT NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cbom_imports_profile ON cbom_imports(profile_id, imported_at DESC);
+
 	`
 
 	// Rebuilding assets during a pre-v12 migration drops the old assets table,
@@ -1143,7 +1188,7 @@ func eraseProfileDataTx(ctx context.Context, tx *sql.Tx, profileID string) error
 		)`, profileID); err != nil {
 		return fmt.Errorf("failed to erase finding_enrichments: %w", err)
 	}
-	for _, table := range []string{"finding_events", "scan_summaries", "scan_runs"} {
+	for _, table := range []string{"finding_events", "scan_summaries", "scan_runs", "crypto_observations", "cbom_imports"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE profile_id = ?", profileID); err != nil {
 			return fmt.Errorf("failed to erase %s: %w", table, err)
 		}

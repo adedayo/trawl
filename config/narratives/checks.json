@@ -284,6 +284,45 @@
         "Add an alert well before expiry so that this does not need a scan to notice."
       ],
       "howRescanConfirms": "The next scan connects again and reads the certificate dates. The finding closes when the certificate has a comfortable time left. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "check",
+      "key": "crypto",
+      "whyItMatters": "Transport and DNS cryptography keeps network traffic private and verifies service identity. Classical key exchange can be recorded now and decrypted later once quantum computers mature, while legacy algorithms fail against present-day attacks.",
+      "howItCouldBeAbused": "An attacker wants to record encrypted traffic today for future quantum decryption, or break legacy algorithms immediately. The consequence for the organization is long-term exposure of confidential sessions and credentials.",
+      "whatGoodLooksLike": "Good looks like TLS 1.3 and SSH endpoints negotiating post-quantum hybrid key exchange, modern symmetric ciphers, and short-lived automated certificates tracked in a cryptographic inventory.",
+      "whatToDo": [
+        "Inventory every externally reachable TLS, STARTTLS, SSH, and DNS signing endpoint.",
+        "Enable TLS 1.3 hybrid ML-KEM key exchange and modern SSH hybrid key exchange first to address harvest-now-decrypt-later exposure.",
+        "Retire broken classical algorithms and automate short-lived certificate rotation."
+      ],
+      "howRescanConfirms": "The next scan probes the endpoint handshake and reads its offered algorithms again. The finding closes when the service negotiates the required post-quantum hybrid or modern classical configuration. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "check",
+      "key": "no-pqc-tls-kex",
+      "whyItMatters": "This TLS endpoint negotiates only classical key exchange and does not accept post-quantum hybrid key exchange such as X25519MLKEM768. Recorded traffic from long-lived sensitive sessions remains exposed to future quantum decryption.",
+      "howItCouldBeAbused": "An attacker wants to capture encrypted internet traffic today and decrypt session keys once quantum computers mature. The consequence for the organization is delayed disclosure of confidential customer and business data.",
+      "whatGoodLooksLike": "Good looks like TLS 1.3 enabled with ML-KEM hybrid key exchange offered by default on edge proxies, load balancers, and origin servers.",
+      "whatToDo": [
+        "Upgrade the TLS terminator or reverse proxy to a stack supporting ML-KEM hybrid key exchange (such as OpenSSL 3.5, BoringSSL, or Go 1.24 or newer).",
+        "Confirm TLS 1.3 is enabled and remove any hardcoded classical-only curve list.",
+        "Verify hybrid key exchange negotiation after deployment."
+      ],
+      "howRescanConfirms": "The next scan performs a bounded TLS handshake and checks the negotiated key-exchange group. The finding closes when the server negotiates a post-quantum hybrid group. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
+    },
+    {
+      "level": "check",
+      "key": "no-pqc-ssh-kex",
+      "whyItMatters": "This Secure Shell (SSH) service advertises only classical key exchange algorithms. Administrative sessions recorded on the wire can be stored for future decryption once quantum computers mature.",
+      "howItCouldBeAbused": "An attacker wants to record external SSH handshakes and recover administrative sessions in the future. The consequence for the organization is delayed exposure of infrastructure credentials and operational commands.",
+      "whatGoodLooksLike": "Good looks like OpenSSH 9.9 or newer advertising post-quantum hybrid key exchange such as mlkem768x25519-sha256 alongside modern host keys.",
+      "whatToDo": [
+        "Upgrade the SSH server to OpenSSH 9.9 or newer (or 9.0 or newer for sntrup761 hybrid key exchange).",
+        "Remove any restrictive KexAlgorithms setting that excludes post-quantum hybrid algorithms.",
+        "Confirm the updated KEXINIT advertisement on the next scan."
+      ],
+      "howRescanConfirms": "The next scan reads the SSH KEXINIT advertisement again without authenticating. The finding closes when a post-quantum hybrid key-exchange algorithm is offered. If a later scan cannot complete this check, the finding stays open and is marked as not re-assessed."
     }
   ]
 }
